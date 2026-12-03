@@ -5,17 +5,84 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Rubik's Cube Timer</title>
 
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const storageKey = "cubeTimerTheme";
+
+      try {
+        if (localStorage.getItem(storageKey) === "light") root.dataset.theme = "light";
+      } catch {
+        // The theme can still be changed when storage is unavailable.
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        const toggle = document.getElementById("themeToggle");
+        toggle.checked = root.dataset.theme === "light";
+        toggle.addEventListener("change", () => {
+          const theme = toggle.checked ? "light" : "dark";
+          root.dataset.theme = theme;
+
+          try {
+            localStorage.setItem(storageKey, theme);
+          } catch {
+            // Keep the selected theme for the current page.
+          }
+        });
+        toggle.labels[0].hidden = false;
+      }, { once: true });
+    })();
+  </script>
+
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0f172a;
+      --bg-highlight: #1e293b;
       --panel: #111827;
       --panel-light: #1f2937;
+      --card-bg: rgba(15, 23, 42, 0.75);
+      --average-bg: rgba(15, 23, 42, 0.65);
+      --sidebar-bg: rgba(17, 24, 39, 0.95);
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --accent-bg: #123047;
+      --accent-text: #bae6fd;
+      --scramble-button-bg: rgba(56, 189, 248, 0.12);
+      --scramble-button-hover: rgba(56, 189, 248, 0.22);
       --ready: #22c55e;
-      --danger: #ef4444;
+      --danger-text: #fecaca;
       --border: #334155;
+      --selected-card-bg: #14273b;
+      --selected-card-border: #4c7898;
+      --notation-bg: #0b1425;
+      --notation-highlight: #20334d;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f5f1e8;
+      --bg-highlight: #fffaf0;
+      --panel: #fffdf7;
+      --panel-light: #f8f4eb;
+      --card-bg: var(--panel);
+      --average-bg: var(--panel);
+      --sidebar-bg: #eee9dd;
+      --text: #18211e;
+      --muted: #4f5c52;
+      --accent: #245a50;
+      --accent-bg: #dcebe1;
+      --accent-text: #204b43;
+      --scramble-button-bg: var(--accent-bg);
+      --scramble-button-hover: #c7dfd4;
+      --ready: #23643f;
+      --danger-text: #8c3028;
+      --border: #000;
+      --selected-card-bg: var(--accent-bg);
+      --selected-card-border: var(--border);
+      --notation-bg: #e9e3d6;
+      --notation-highlight: var(--bg-highlight);
     }
 
     * {
@@ -26,7 +93,7 @@
       margin: 0;
       min-height: 100vh;
       font-family: Arial, Helvetica, sans-serif;
-      background: radial-gradient(circle at center, #1e293b 0%, var(--bg) 70%);
+      background: radial-gradient(circle at center, var(--bg-highlight) 0%, var(--bg) 70%);
       color: var(--text);
       overflow: hidden;
     }
@@ -55,7 +122,7 @@
       padding: 18px 24px;
       border: 1px solid var(--border);
       border-radius: 16px;
-      background: rgba(15, 23, 42, 0.75);
+      background: var(--card-bg);
       backdrop-filter: blur(8px);
       font-size: clamp(1rem, 2vw, 1.4rem);
       line-height: 1.5;
@@ -80,14 +147,14 @@
       border: 1px solid var(--border);
       border-radius: 999px;
       padding: 9px 14px;
-      background: rgba(56, 189, 248, 0.12);
+      background: var(--scramble-button-bg);
       color: var(--text);
       cursor: pointer;
       font-weight: 700;
     }
 
     .new-scramble-btn:hover {
-      background: rgba(56, 189, 248, 0.22);
+      background: var(--scramble-button-hover);
     }
 
     .timer-wrap {
@@ -122,7 +189,7 @@
       padding: 12px 18px;
       border: 1px solid var(--border);
       border-radius: 14px;
-      background: rgba(15, 23, 42, 0.65);
+      background: var(--average-bg);
     }
 
     .average-card strong {
@@ -141,7 +208,7 @@
       height: 260px;
       border: 1px solid var(--border);
       border-radius: 20px;
-      background: rgba(15, 23, 42, 0.75);
+      background: var(--card-bg);
       backdrop-filter: blur(8px);
       overflow: hidden;
     }
@@ -158,14 +225,25 @@
       pointer-events: none;
     }
 
-    twisty-player {
-      width: 100%;
-      height: 100%;
+    .scramble-cube-stage {
+      position: absolute;
+      inset: 0;
+      perspective: 640px;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .scramble-cube-stage:active {
+      cursor: grabbing;
+    }
+
+    .scramble-cube-stage:focus-visible {
+      outline-offset: -5px;
     }
 
     aside {
       border-left: 1px solid var(--border);
-      background: rgba(17, 24, 39, 0.95);
+      background: var(--sidebar-bg);
       padding: 22px;
       overflow-y: auto;
       max-height: 100vh;
@@ -189,7 +267,7 @@
       border-radius: 999px;
       padding: 7px 11px;
       background: rgba(239, 68, 68, 0.12);
-      color: #fecaca;
+      color: var(--danger-text);
       cursor: pointer;
       font-size: 0.8rem;
       font-weight: 700;
@@ -237,7 +315,7 @@
       padding: 12px 38px 12px 12px;
       border: 1px solid var(--border);
       border-radius: 12px;
-      background: #0f172a;
+      background: var(--bg);
       transition: border-color 0.15s ease;
     }
 
@@ -273,7 +351,7 @@
       border: none;
       border-radius: 50%;
       background: rgba(239, 68, 68, 0.2);
-      color: #fecaca;
+      color: var(--danger-text);
 
       cursor: pointer;
       font-size: 1rem;
@@ -387,11 +465,17 @@
 <body>
   <div class="app">
     <main>
-      <nav class="app-nav" aria-label="App pages">
-        <a href="#solves" id="solveNav" aria-current="page">Timer</a>
-        <a href="#training" id="trainingNav">Training</a>
-        <a href="#how-to-use" id="guideNav">How to use</a>
-      </nav>
+      <div class="app-header">
+        <nav class="app-nav" aria-label="App pages">
+          <a href="#solves" id="solveNav" aria-current="page">Timer</a>
+          <a href="#training" id="trainingNav">Training</a>
+          <a href="#how-to-use" id="guideNav">How to use</a>
+        </nav>
+        <label class="theme-switch" hidden>
+          <input id="themeToggle" type="checkbox" role="switch" autocomplete="off" />
+          Light mode
+        </label>
+      </div>
       <header class="training-heading" id="trainingHeading" hidden>
         <h1>Last layer training</h1>
         <nav class="training-modes" aria-label="Training modes">
@@ -438,14 +522,10 @@
 
       <section class="cube-preview" id="solvePreview">
         <div class="cube-preview-title">Scrambled cube</div>
-        <twisty-player
-          id="cubeView"
-          puzzle="3x3x3"
-          visualization="3D"
-          background="none"
-          control-panel="none"
-          hint-facelets="none">
-        </twisty-player>
+        <div class="scramble-cube-stage" id="cubeView" tabindex="0" role="img"
+             aria-label="Scrambled cube. Drag or use the arrow keys to rotate." hidden>
+          <div class="notation-world" data-cube aria-hidden="true"></div>
+        </div>
       </section>
       <section class="case-picker" id="casePicker" aria-labelledby="casePickerTitle" hidden>
         <div class="case-toolbar">
@@ -571,7 +651,7 @@
 
   <script type="module">
     import { createCasePicker, caseName, cubeDiagram } from "./last-layer.js";
-    import { createNotationDemo } from "./notation-demo.js";
+    import { createNotationDemo, createScramblePreview } from "./notation-demo.js";
 
     const timerEl = document.getElementById("timer");
     const touchTimerBtn = document.getElementById("touchTimerBtn");
@@ -579,7 +659,7 @@
     const scrambleStatusEl = document.getElementById("scrambleStatus");
     const newScrambleBtn = document.getElementById("newScrambleBtn");
     const resetSessionBtn = document.getElementById("resetSessionBtn");
-    const cubeView = document.getElementById("cubeView");
+    const renderScramblePreview = createScramblePreview(document.getElementById("cubeView"));
 
     const solveListEl = document.getElementById("solveList");
     const solveCountEl = document.getElementById("solveCount");
@@ -588,9 +668,6 @@
     const stdDevEl = document.getElementById("stdDev");
     const ao5El = document.getElementById("ao5");
     const ao12El = document.getElementById("ao12");
-
-    let randomScrambleForEvent = null;
-    let twistyLoaded = false;
 
     function readSolves(key) {
       try {
@@ -642,17 +719,10 @@
     let startTime = 0;
     let animationFrame = null;
 
-    async function loadCubingLibraries() {
-      try {
-        await import("https://cdn.cubing.net/js/cubing/twisty");
-        twistyLoaded = true;
-      } catch (error) {
-        console.warn("Could not load TwistyPlayer:", error);
-      }
-
+    async function loadScrambleGenerator() {
       try {
         const scrambleModule = await import("https://cdn.cubing.net/js/cubing/scramble");
-        randomScrambleForEvent = scrambleModule.randomScrambleForEvent;
+        return scrambleModule.randomScrambleForEvent;
       } catch (error) {
         console.warn("Could not load official scramble generator:", error);
       }
@@ -718,7 +788,7 @@
     }
 
     async function generateFullSolveScramble() {
-      await librariesReady;
+      const randomScrambleForEvent = await scrambleGenerator;
       if (randomScrambleForEvent) {
         try {
           const scramble = await randomScrambleForEvent("333");
@@ -737,7 +807,7 @@
       currentScramble = fullSolveScramble?.algorithm || "";
       scrambleEl.textContent = currentScramble || "Generating scramble…";
       scrambleStatusEl.textContent = fullSolveScramble?.status || "";
-      updateCubePreview();
+      renderScramblePreview(currentScramble);
       updateControls();
     }
 
@@ -768,17 +838,6 @@
       byId("trainingPreview").hidden = !practice;
       byId("trainingDiagram").replaceChildren(...(practice ? [cubeDiagram(currentScramble, mode)] : []));
       updateControls();
-    }
-
-    function updateCubePreview() {
-      if (!twistyLoaded || !currentScramble) return;
-
-      /*
-        experimental-setup-alg shows the cube after the scramble has been applied.
-        The user can drag the cube to rotate it.
-      */
-      cubeView.setAttribute("experimental-setup-alg", currentScramble);
-      cubeView.setAttribute("alg", "");
     }
 
     function average(values) {
@@ -1072,7 +1131,7 @@
       render();
     });
 
-    const librariesReady = loadCubingLibraries();
+    const scrambleGenerator = loadScrambleGenerator();
     showPage();
   </script>
 </body>
