@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rubik's Cube Timer</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-light: #1f2937;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ready: #22c55e;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, Helvetica, sans-serif;
+      background: radial-gradient(circle at center, #1e293b 0%, var(--bg) 70%);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      min-height: 100vh;
+    }
+
+    main {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      text-align: center;
+    }
+
+    .scramble-box {
+      position: absolute;
+      top: 24px;
+      left: 32px;
+      right: 32px;
+      padding: 18px 24px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      font-size: clamp(1rem, 2vw, 1.4rem);
+      line-height: 1.5;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .scramble-status {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 400;
+      letter-spacing: normal;
+    }
+
+    .scramble-status:empty {
+      display: none;
+    }
+
+    .new-scramble-btn {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 9px 14px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .new-scramble-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+    }
+
+    .timer-wrap {
+      user-select: none;
+    }
+
+    #timer {
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(5rem, 14vw, 13rem);
+      font-weight: 800;
+      line-height: 1;
+      color: var(--text);
+      transition: color 0.15s ease, transform 0.15s ease;
+    }
+
+    body.ready #timer {
+      color: var(--ready);
+      transform: scale(1.03);
+    }
+
+    .averages-center {
+      margin-top: 22px;
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      color: var(--muted);
+      font-size: clamp(1rem, 2vw, 1.4rem);
+    }
+
+    .average-card {
+      min-width: 130px;
+      padding: 12px 18px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.65);
+    }
+
+    .average-card strong {
+      display: block;
+      color: var(--text);
+      font-size: 1.15em;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cube-preview {
+      position: absolute;
+      right: 28px;
+      bottom: 28px;
+      width: 260px;
+      height: 260px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      overflow: hidden;
+    }
+
+    .cube-preview-title {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      z-index: 2;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      pointer-events: none;
+    }
+
+    twisty-player {
+      width: 100%;
+      height: 100%;
+    }
+
+    aside {
+      border-left: 1px solid var(--border);
+      background: rgba(17, 24, 39, 0.95);
+      padding: 22px;
+      overflow-y: auto;
+      max-height: 100vh;
+    }
+
+    .aside-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .aside-header h2 {
+      margin: 0;
+      font-size: 1.35rem;
+    }
+
+    .reset-session-btn {
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 999px;
+      padding: 7px 11px;
+      background: rgba(239, 68, 68, 0.12);
+      color: #fecaca;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .reset-session-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+    }
+
+    .stats {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .stat {
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--panel-light);
+    }
+
+    .stat span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .stat strong {
+      font-size: 1.35rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .solve-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .solve {
+      position: relative;
+      padding: 12px 38px 12px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #0f172a;
+      transition: border-color 0.15s ease;
+    }
+
+    .solve:hover {
+      border-color: rgba(148, 163, 184, 0.65);
+    }
+
+    .solve-time {
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .solve-date {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .delete-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+
+      width: 22px;
+      height: 22px;
+      padding: 0;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      border: none;
+      border-radius: 50%;
+      background: rgba(239, 68, 68, 0.2);
+      color: #fecaca;
+
+      cursor: pointer;
+      font-size: 1rem;
+      font-weight: 800;
+      line-height: 1;
+
+      opacity: 0;
+      transform: scale(0.85);
+      pointer-events: none;
+
+      transition:
+        opacity 0.15s ease,
+        transform 0.15s ease,
+        background 0.15s ease;
+    }
+
+    .solve:hover .delete-btn,
+    .solve:focus-within .delete-btn {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    .delete-btn:hover {
+      background: rgba(239, 68, 68, 0.45);
+    }
+
+    .empty {
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+
+    .touch-timer-btn {
+      display: none;
+    }
+
+    @media (max-width: 900px), (max-height: 780px) {
+      body {
+        overflow: auto;
+      }
+
+      main {
+        justify-content: flex-start;
+        gap: 24px;
+      }
+
+      .scramble-box, .cube-preview {
+        position: relative;
+        inset: auto;
+        transform: none;
+      }
+
+      .scramble-box {
+        width: 100%;
+      }
+
+      .cube-preview {
+        max-width: 100%;
+      }
+    }
+
+    @media (max-width: 900px) {
+      body {
+        overflow: auto;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      aside {
+        border-left: none;
+        border-top: 1px solid var(--border);
+        max-height: none;
+      }
+
+      main {
+        padding: 20px 16px;
+      }
+
+      #timer {
+        font-size: clamp(3rem, 17vw, 8rem);
+      }
+
+      .averages-center {
+        gap: 12px;
+      }
+
+      .average-card {
+        min-width: 100px;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .touch-timer-btn {
+        display: inline-block;
+        font-size: 1rem;
+      }
+
+      .delete-btn {
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="./training.css" />
+</head>
+
+<body>
+  <div class="app">
+    <main>
+      <nav class="app-nav" aria-label="App pages">
+        <a href="#solves" id="solveNav" aria-current="page">Timer</a>
+        <a href="#training" id="trainingNav">Training</a>
+        <a href="#how-to-use" id="guideNav">How to use</a>
+      </nav>
+      <header class="training-heading" id="trainingHeading" hidden>
+        <h1>Last layer training</h1>
+        <nav class="training-modes" aria-label="Training modes">
+          <a href="#oll" id="ollNav">OLL</a>
+          <a href="#pll" id="pllNav">PLL</a>
+        </nav>
+      </header>
+      <section class="scramble-box" aria-label="Scramble">
+        <div id="scramble">Loading scramble generator...</div>
+        <div id="scrambleStatus" class="scramble-status" role="status"></div>
+        <button class="new-scramble-btn" id="newScrambleBtn">New scramble</button>
+        <label class="algorithm-toggle" id="algorithmToggle" hidden>
+          <input type="checkbox" role="switch" id="showAlgorithm" aria-controls="algorithmHint" />
+          Show algorithm
+        </label>
+        <div class="algorithm-hint" id="algorithmHint" hidden>
+          <span id="algorithmCase"></span>
+          <code id="algorithmMoves"></code>
+        </div>
+      </section>
+
+      <section class="timer-wrap">
+        <div id="timer">0.000</div>
+        <button type="button" class="new-scramble-btn touch-timer-btn" id="touchTimerBtn" disabled>Start timer</button>
+
+        <div class="averages-center">
+          <div class="average-card">
+            ao5
+            <strong id="ao5">—</strong>
+          </div>
+
+          <div class="average-card">
+            ao12
+            <strong id="ao12">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="target-preview" id="trainingPreview" aria-labelledby="trainingPreviewTitle" hidden>
+        <h2 id="trainingPreviewTitle">Target pattern</h2>
+        <div id="trainingDiagram" role="img" aria-label="Top view of the current training setup"></div>
+        <span class="target-front">Front at bottom</span>
+      </section>
+
+      <section class="cube-preview" id="solvePreview">
+        <div class="cube-preview-title">Scrambled cube</div>
+        <twisty-player
+          id="cubeView"
+          puzzle="3x3x3"
+          visualization="3D"
+          background="none"
+          control-panel="none"
+          hint-facelets="none">
+        </twisty-player>
+      </section>
+      <section class="case-picker" id="casePicker" aria-labelledby="casePickerTitle" hidden>
+        <div class="case-toolbar">
+          <div>
+            <h2 id="casePickerTitle">Practice cases</h2>
+            <p id="caseCount" aria-live="polite"></p>
+          </div>
+          <div class="case-actions">
+            <button type="button" id="selectCases">Select all</button>
+            <button type="button" id="clearCases">Clear</button>
+          </div>
+        </div>
+        <div id="caseDeck"></div>
+      </section>
+      <article class="guide-content" id="guideContent" aria-labelledby="guideTitle" hidden>
+        <h1 id="guideTitle" tabindex="-1">How to use</h1>
+
+        <section class="guide-card">
+          <h2>Timer</h2>
+          <p>Apply the scramble to a solved 3×3 cube. The timer uses WCA-style random-state scrambles when the generator is available.</p>
+          <ol>
+            <li>Hold <kbd>Space</kbd> until the timer turns green.</li>
+            <li>Release <kbd>Space</kbd> to start.</li>
+            <li>Press <kbd>Space</kbd> again to stop.</li>
+          </ol>
+          <p>On a touchscreen, tap <strong>Start timer</strong> and <strong>Stop timer</strong>.</p>
+        </section>
+
+        <section class="guide-card">
+          <h2>OLL and PLL training</h2>
+          <p>Pick OLL or PLL, then select the cases you want to practice. Each scramble picks one of those cases at random.</p>
+          <p>Start with a solved cube, yellow on top and green in front. Apply the setup scramble as written. The diagram shows the resulting last layer from above, with the front at the bottom.</p>
+          <ul>
+            <li><strong>OLL:</strong> Stop the timer once the top face is all yellow.</li>
+            <li><strong>PLL:</strong> Stop the timer once the cube is solved, including any final <code>U</code> turn.</li>
+          </ul>
+          <p>Use <strong>Show algorithm</strong> to reveal the moves for the current case.</p>
+          <p><a href="https://www.cube.academy/oll-algs" target="_blank" rel="noopener noreferrer">OLL reference</a> · <a href="https://www.cube.academy/pll-algs" target="_blank" rel="noopener noreferrer">PLL reference</a></p>
+        </section>
+
+        <section class="guide-card">
+          <h2>3×3 move notation</h2>
+          <p>A letter by itself means turn the face clockwise as you look at it. A prime (<code>'</code>) means counterclockwise, and <code>2</code> means a half turn.</p>
+          <p><code>r</code>, <code>l</code>, <code>f</code>, and <code>u</code> turn the named face and the layer next to it. <code>M</code> turns the middle slice like <code>L</code>. <code>S</code> turns the middle slice like <code>F</code>.</p>
+          <div class="notation-demo" id="notationDemo">
+            <div class="notation-view">
+              <div class="notation-stage" aria-hidden="true">
+                <div class="notation-world" data-cube></div>
+              </div>
+              <output class="notation-caption">
+                <code data-move-label>R</code><span data-move-description>Right face, clockwise.</span>
+              </output>
+            </div>
+            <div class="notation-controls">
+              <fieldset>
+                <legend>Face turns</legend>
+                <div class="notation-moves notation-faces">
+                  <button type="button" data-move="U" aria-pressed="false"><code>U</code> Top</button>
+                  <button type="button" data-move="D" aria-pressed="false"><code>D</code> Bottom</button>
+                  <button type="button" data-move="L" aria-pressed="false"><code>L</code> Left</button>
+                  <button type="button" data-move="R" aria-pressed="true"><code>R</code> Right</button>
+                  <button type="button" data-move="F" aria-pressed="false"><code>F</code> Front</button>
+                  <button type="button" data-move="B" aria-pressed="false"><code>B</code> Back</button>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Wide turns and slices</legend>
+                <div class="notation-moves">
+                  <button type="button" data-move="r" aria-label="r, right two layers" aria-pressed="false"><code>r</code></button>
+                  <button type="button" data-move="l" aria-label="l, left two layers" aria-pressed="false"><code>l</code></button>
+                  <button type="button" data-move="f" aria-label="f, front two layers" aria-pressed="false"><code>f</code></button>
+                  <button type="button" data-move="u" aria-label="u, top two layers" aria-pressed="false"><code>u</code></button>
+                  <button type="button" data-move="M" aria-label="M, middle slice like L" aria-pressed="false"><code>M</code></button>
+                  <button type="button" data-move="S" aria-label="S, middle slice like F" aria-pressed="false"><code>S</code></button>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Direction</legend>
+                <div class="notation-directions">
+                  <label><input type="radio" name="turnDirection" value="" checked /> Clockwise</label>
+                  <label><input type="radio" name="turnDirection" value="'" /> Counterclockwise <code>'</code></label>
+                  <label><input type="radio" name="turnDirection" value="2" /> Half turn <code>2</code></label>
+                </div>
+              </fieldset>
+              <button type="button" class="notation-play" data-play>Play turn</button>
+            </div>
+          </div>
+        </section>
+      </article>
+    </main>
+
+    <aside>
+      <div class="aside-header">
+        <h2 id="historyTitle">Solves</h2>
+        <button id="resetSessionBtn" class="reset-session-btn">Reset session</button>
+      </div>
+
+      <section class="stats">
+        <div class="stat">
+          <span id="totalLabel">Total solves</span>
+          <strong id="solveCount">0</strong>
+        </div>
+
+        <div class="stat">
+          <span id="bestLabel">Best solve</span>
+          <strong id="bestSolve">—</strong>
+        </div>
+
+        <div class="stat">
+          <span>Average of all times</span>
+          <strong id="overallAverage">—</strong>
+        </div>
+
+        <div class="stat">
+          <span>Standard deviation</span>
+          <strong id="stdDev">—</strong>
+        </div>
+      </section>
+
+      <div id="solveList" class="solve-list"></div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import { createCasePicker, caseName, cubeDiagram } from "./last-layer.js";
+    import { createNotationDemo } from "./notation-demo.js";
+
+    const timerEl = document.getElementById("timer");
+    const touchTimerBtn = document.getElementById("touchTimerBtn");
+    const scrambleEl = document.getElementById("scramble");
+    const scrambleStatusEl = document.getElementById("scrambleStatus");
+    const newScrambleBtn = document.getElementById("newScrambleBtn");
+    const resetSessionBtn = document.getElementById("resetSessionBtn");
+    const cubeView = document.getElementById("cubeView");
+
+    const solveListEl = document.getElementById("solveList");
+    const solveCountEl = document.getElementById("solveCount");
+    const bestSolveEl = document.getElementById("bestSolve");
+    const overallAverageEl = document.getElementById("overallAverage");
+    const stdDevEl = document.getElementById("stdDev");
+    const ao5El = document.getElementById("ao5");
+    const ao12El = document.getElementById("ao12");
+
+    let randomScrambleForEvent = null;
+    let twistyLoaded = false;
+
+    function readSolves(key) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(value) ? value : [];
+      } catch {
+        return [];
+      }
+    }
+
+    const storageKeys = {
+      solves: "cubeTimerSolves",
+      oll: "cubeTimerOllAttempts",
+      pll: "cubeTimerPllAttempts"
+    };
+    let mode = "solves";
+    let lastTrainingMode = "oll";
+    let solves = readSolves(storageKeys[mode]);
+    let currentScramble = "";
+    let currentCase = null;
+    let fullSolveScramble;
+    let fullSolveJob;
+
+    const byId = id => document.getElementById(id);
+    const algorithmToggle = byId("algorithmToggle");
+    const showAlgorithm = byId("showAlgorithm");
+    const algorithmHint = byId("algorithmHint");
+    showAlgorithm.addEventListener("change", () => {
+      algorithmHint.hidden = !showAlgorithm.checked;
+    });
+    const guideContent = byId("guideContent");
+    createNotationDemo(byId("notationDemo"));
+    const pageLinks = {
+      solves: byId("solveNav"),
+      training: byId("trainingNav"),
+      guide: byId("guideNav"),
+      oll: byId("ollNav"),
+      pll: byId("pllNav")
+    };
+    const picker = createCasePicker({
+      deck: byId("caseDeck"),
+      count: byId("caseCount"),
+      selectAll: byId("selectCases"),
+      clear: byId("clearCases"),
+      onChange: generateScramble
+    });
+
+    let state = "idle"; // idle, ready, running
+    let startTime = 0;
+    let animationFrame = null;
+
+    async function loadCubingLibraries() {
+      try {
+        await import("https://cdn.cubing.net/js/cubing/twisty");
+        twistyLoaded = true;
+      } catch (error) {
+        console.warn("Could not load TwistyPlayer:", error);
+      }
+
+      try {
+        const scrambleModule = await import("https://cdn.cubing.net/js/cubing/scramble");
+        randomScrambleForEvent = scrambleModule.randomScrambleForEvent;
+      } catch (error) {
+        console.warn("Could not load official scramble generator:", error);
+      }
+    }
+
+    function formatTime(seconds) {
+      return seconds.toFixed(3);
+    }
+
+    function saveSolves() {
+      try {
+        localStorage.setItem(storageKeys[mode], JSON.stringify(solves));
+      } catch {
+        // Keep the current session available if storage is blocked.
+      }
+    }
+
+    /*
+      Fallback only.
+
+      Official WCA 3x3 scrambles are generated from random cube states.
+      If Cubing.js cannot load, this creates a 20-move practice scramble.
+    */
+    function generateFallbackPracticeScramble() {
+      const faces = ["U", "D", "L", "R", "F", "B"];
+      const suffixes = ["", "'", "2"];
+
+      const axis = {
+        U: "UD",
+        D: "UD",
+        L: "LR",
+        R: "LR",
+        F: "FB",
+        B: "FB"
+      };
+
+      const moves = [];
+
+      while (moves.length < 20) {
+        const face = faces[Math.floor(Math.random() * faces.length)];
+        const suffix = suffixes[Math.floor(Math.random() * suffixes.length)];
+
+        const previous = moves[moves.length - 1]?.[0];
+        const twoBack = moves[moves.length - 2]?.[0];
+
+        // Do not allow the same face twice in a row.
+        if (previous === face) continue;
+
+        // Avoid three consecutive moves on the same axis.
+        if (
+          twoBack &&
+          previous &&
+          axis[twoBack] === axis[previous] &&
+          axis[previous] === axis[face]
+        ) {
+          continue;
+        }
+
+        moves.push(face + suffix);
+      }
+
+      return moves.join(" ");
+    }
+
+    async function generateFullSolveScramble() {
+      await librariesReady;
+      if (randomScrambleForEvent) {
+        try {
+          const scramble = await randomScrambleForEvent("333");
+          return { algorithm: scramble.toString() };
+        } catch (error) {
+          console.warn("Official scramble generator failed:", error);
+        }
+      }
+      return {
+        algorithm: generateFallbackPracticeScramble(),
+        status: "Practice scramble · WCA generator unavailable"
+      };
+    }
+
+    function showFullSolveScramble() {
+      currentScramble = fullSolveScramble?.algorithm || "";
+      scrambleEl.textContent = currentScramble || "Generating scramble…";
+      scrambleStatusEl.textContent = fullSolveScramble?.status || "";
+      updateCubePreview();
+      updateControls();
+    }
+
+    function generateScramble() {
+      if (mode === "solves") {
+        if (!fullSolveJob) {
+          fullSolveScramble = null;
+          fullSolveJob = generateFullSolveScramble().then(result => {
+            fullSolveScramble = result;
+            fullSolveJob = null;
+            if (mode === "solves") showFullSolveScramble();
+          });
+        }
+        showFullSolveScramble();
+        return;
+      }
+
+      const practice = picker.scramble(mode);
+      currentScramble = practice?.algorithm || "";
+      currentCase = practice?.id || null;
+      algorithmToggle.hidden = !practice;
+      showAlgorithm.checked = false;
+      algorithmHint.hidden = true;
+      byId("algorithmCase").textContent = practice ? caseName(mode, practice.id) : "";
+      byId("algorithmMoves").textContent = practice?.solution || "";
+      scrambleEl.textContent = currentScramble || "Select at least one case";
+      scrambleStatusEl.textContent = "";
+      byId("trainingPreview").hidden = !practice;
+      byId("trainingDiagram").replaceChildren(...(practice ? [cubeDiagram(currentScramble, mode)] : []));
+      updateControls();
+    }
+
+    function updateCubePreview() {
+      if (!twistyLoaded || !currentScramble) return;
+
+      /*
+        experimental-setup-alg shows the cube after the scramble has been applied.
+        The user can drag the cube to rotate it.
+      */
+      cubeView.setAttribute("experimental-setup-alg", currentScramble);
+      cubeView.setAttribute("alg", "");
+    }
+
+    function average(values) {
+      if (!values.length) return null;
+      return values.reduce((sum, value) => sum + value, 0) / values.length;
+    }
+
+    function standardDeviation(values) {
+      if (!values.length) return null;
+
+      const mean = average(values);
+
+      const variance =
+        values.reduce((sum, value) => sum + Math.pow(value - mean, 2), 0) /
+        values.length;
+
+      return Math.sqrt(variance);
+    }
+
+    function cubingAverage(lastN) {
+      if (solves.length < lastN) return null;
+
+      const recentTimes = solves
+        .slice(-lastN)
+        .map(solve => solve.time)
+        .sort((a, b) => a - b);
+
+      // Remove best and worst.
+      recentTimes.shift();
+      recentTimes.pop();
+
+      return average(recentTimes);
+    }
+
+    function renderStats() {
+      const times = solves.map(solve => solve.time);
+
+      solveCountEl.textContent = solves.length;
+
+      if (!times.length) {
+        bestSolveEl.textContent = "—";
+        overallAverageEl.textContent = "—";
+        stdDevEl.textContent = "—";
+        ao5El.textContent = "—";
+        ao12El.textContent = "—";
+        return;
+      }
+
+      const best = Math.min(...times);
+      bestSolveEl.textContent = formatTime(best);
+
+      const avg = average(times);
+      overallAverageEl.textContent = formatTime(avg);
+
+      const std = standardDeviation(times);
+      stdDevEl.textContent = formatTime(std);
+
+      const ao5 = cubingAverage(5);
+      ao5El.textContent = ao5 === null ? "—" : formatTime(ao5);
+
+      const ao12 = cubingAverage(12);
+      ao12El.textContent = ao12 === null ? "—" : formatTime(ao12);
+    }
+
+    function renderSolves() {
+      solveListEl.innerHTML = "";
+
+      if (!solves.length) {
+        solveListEl.innerHTML = `
+          <p class="empty">
+            ${mode === "solves" ? "No solves yet." : "No attempts yet."}
+          </p>
+        `;
+        return;
+      }
+
+      [...solves].reverse().forEach((solve, reversedIndex) => {
+        const actualIndex = solves.length - 1 - reversedIndex;
+
+        const solveEl = document.createElement("div");
+        solveEl.className = "solve";
+
+        const date = new Date(solve.date).toLocaleString();
+
+        solveEl.innerHTML = `
+          <div>
+            <div class="solve-time">${formatTime(solve.time)}</div>
+            <div class="solve-date">${date}</div>
+          </div>
+          <button class="delete-btn" aria-label="Delete solve" title="Delete solve">×</button>
+        `;
+
+        if (solve.caseId) {
+          const name = document.createElement("div");
+          name.className = "solve-date";
+          name.textContent = caseName(mode, solve.caseId);
+          solveEl.querySelector(".solve-time").after(name);
+        }
+
+        solveEl.querySelector(".delete-btn").addEventListener("click", () => {
+          solves.splice(actualIndex, 1);
+          saveSolves();
+          render();
+        });
+
+        solveListEl.appendChild(solveEl);
+      });
+    }
+
+    function render() {
+      renderStats();
+      renderSolves();
+    }
+
+    function updateTimer() {
+      if (state !== "running") return;
+
+      const elapsed = (performance.now() - startTime) / 1000;
+      timerEl.textContent = formatTime(elapsed);
+
+      animationFrame = requestAnimationFrame(updateTimer);
+    }
+
+    function startTimer() {
+      state = "running";
+      touchTimerBtn.textContent = "Stop timer";
+      updateControls();
+      document.body.classList.remove("ready");
+
+      startTime = performance.now();
+      timerEl.textContent = "0.000";
+
+      animationFrame = requestAnimationFrame(updateTimer);
+    }
+
+    function stopTimer() {
+      if (state !== "running") return;
+
+      const finalTime = (performance.now() - startTime) / 1000;
+
+      cancelAnimationFrame(animationFrame);
+
+      state = "idle";
+      touchTimerBtn.textContent = "Start timer";
+      timerEl.textContent = formatTime(finalTime);
+
+      solves.push({
+        id: crypto.randomUUID(),
+        time: finalTime,
+        scramble: currentScramble,
+        caseId: mode === "solves" ? undefined : currentCase,
+        date: new Date().toISOString()
+      });
+
+      saveSolves();
+      render();
+
+      generateScramble();
+    }
+
+    function updateControls() {
+      const active = state !== "idle";
+      newScrambleBtn.disabled = active || !currentScramble;
+      touchTimerBtn.disabled = state === "ready" || !currentScramble;
+      byId("caseDeck").inert = active;
+      byId("selectCases").inert = active;
+      byId("clearCases").inert = active;
+      for (const link of Object.values(pageLinks)) {
+        if (active) link.setAttribute("aria-disabled", "true");
+        else link.removeAttribute("aria-disabled");
+      }
+    }
+
+    function showPage() {
+      const route = location.hash;
+      const guide = route === "#how-to-use";
+      const nextMode = guide ? mode : route === "#training" ? lastTrainingMode
+        : route === "#oll" || route === "#pll" ? route.slice(1) : "solves";
+      const modeChanged = mode !== nextMode;
+      if (state !== "idle") {
+        if (guide || modeChanged) history.replaceState(null, "", "#" + mode);
+        return;
+      }
+
+      const fromGuide = !guideContent.hidden;
+      const training = nextMode !== "solves";
+      const activePage = guide ? "guide" : training ? "training" : "solves";
+      for (const [page, link] of Object.entries(pageLinks)) {
+        if (page === activePage || (!guide && page === nextMode)) {
+          link.setAttribute("aria-current", "page");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      }
+      guideContent.hidden = !guide;
+      document.body.classList.toggle("guide", guide);
+      document.body.classList.toggle("training", !guide && training);
+      if (guide || fromGuide || modeChanged) window.scrollTo(0, 0);
+      if (guide) {
+        byId("guideTitle").focus({ preventScroll: true });
+        return;
+      }
+      if (fromGuide && !modeChanged && currentScramble) return;
+
+      if (modeChanged) {
+        mode = nextMode;
+        solves = readSolves(storageKeys[mode]);
+        timerEl.textContent = "0.000";
+      }
+
+      byId("trainingHeading").hidden = !training;
+      byId("casePicker").hidden = !training;
+      byId("solvePreview").hidden = training;
+      byId("totalLabel").textContent = training ? "Total attempts" : "Total solves";
+      byId("bestLabel").textContent = training ? "Best attempt" : "Best solve";
+      byId("historyTitle").textContent = training ? `${mode.toUpperCase()} attempts` : "Solves";
+      if (training) {
+        lastTrainingMode = mode;
+        picker.render(mode);
+        generateScramble();
+      } else {
+        byId("trainingPreview").hidden = true;
+        algorithmToggle.hidden = true;
+        algorithmHint.hidden = true;
+        if (fullSolveScramble) showFullSolveScramble();
+        else generateScramble();
+      }
+      render();
+    }
+
+    function isInteractive(target) {
+      return target.closest("a, button, input, textarea, select, [contenteditable='true']");
+    }
+
+    document.addEventListener("keydown", event => {
+      if (event.code !== "Space" || !guideContent.hidden || isInteractive(event.target)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+
+      if (state === "idle" && currentScramble) {
+        state = "ready";
+        document.body.classList.add("ready");
+        updateControls();
+      } else if (state === "running") {
+        stopTimer();
+      }
+    });
+
+    document.addEventListener("keyup", event => {
+      if (event.code !== "Space" || state !== "ready") return;
+      event.preventDefault();
+      startTimer();
+    });
+
+    window.addEventListener("blur", () => {
+      if (state !== "ready") return;
+      state = "idle";
+      document.body.classList.remove("ready");
+      updateControls();
+    });
+
+    // Return Space to the timer after a pointer interaction while preserving keyboard focus.
+    document.addEventListener("click", event => {
+      if (event.detail) event.target.closest("a, button, input")?.blur();
+    });
+
+    for (const link of Object.values(pageLinks)) {
+      link.addEventListener("click", event => {
+        if (state !== "idle") event.preventDefault();
+      });
+    }
+    window.addEventListener("hashchange", showPage);
+
+    touchTimerBtn.addEventListener("click", () => {
+      if (state === "running") stopTimer();
+      else if (state === "idle" && currentScramble) startTimer();
+    });
+
+    newScrambleBtn.addEventListener("click", () => {
+      if (state === "idle") generateScramble();
+    });
+
+    resetSessionBtn.addEventListener("click", () => {
+      if (state !== "idle" || !solves.length) return;
+      const confirmed = confirm(`Reset this session and delete its ${mode === "solves" ? "solve" : "attempt"} times?`);
+      if (!confirmed) return;
+
+      solves = [];
+      saveSolves();
+      timerEl.textContent = "0.000";
+      render();
+    });
+
+    const librariesReady = loadCubingLibraries();
+    showPage();
+  </script>
+</body>
+</html>
