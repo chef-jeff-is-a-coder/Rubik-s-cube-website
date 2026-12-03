@@ -168,8 +168,8 @@ export function describeMove(move) {
   };
 }
 
-function applyMoves(cube, algorithm) {
-  for (const move of algorithm.split(" ").filter(Boolean)) {
+export function applyMoves(cube, algorithm) {
+  for (const move of algorithm.split(/\s+/).filter(Boolean)) {
     const { axis, layers, quarter, turns } = describeMove(move);
     cube = cube.map(sticker => {
       if (!layers.includes(sticker.position[axis])) return sticker;

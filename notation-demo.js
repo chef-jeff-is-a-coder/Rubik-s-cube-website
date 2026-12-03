@@ -1,4 +1,4 @@
-import { describeMove, solvedCube } from "./last-layer.js";
+import { applyMoves, describeMove, solvedCube } from "./last-layer.js";
 
 const views = {
   U: [-34, -27],
@@ -25,12 +25,18 @@ const faceRotations = {
   U: "rotateX(90deg)", D: "rotateX(-90deg)"
 };
 
-function makeCubies() {
+const faceNormals = {
+  "0,0,1": "F", "0,0,-1": "B",
+  "1,0,0": "R", "-1,0,0": "L",
+  "0,1,0": "U", "0,-1,0": "D"
+};
+
+function makeCubies(stickers) {
   const positions = new Map();
-  for (const { position, color } of solvedCube()) {
+  for (const { position, normal, color } of stickers) {
     const key = position.join(",");
-    if (!positions.has(key)) positions.set(key, { position, colors: new Set() });
-    positions.get(key).colors.add(color);
+    if (!positions.has(key)) positions.set(key, { position, colors: {} });
+    positions.get(key).colors[faceNormals[normal.join(",")]] = color;
   }
 
   return [...positions.values()].map(({ position, colors }) => {
@@ -38,15 +44,62 @@ function makeCubies() {
     const element = document.createElement("div");
     element.className = "notation-cubie";
     element.style.transform = `translate3d(calc(${x} * var(--cubie-size)), calc(${-y} * var(--cubie-size)), calc(${z} * var(--cubie-size)))`;
-    for (const [color, rotation] of Object.entries(faceRotations)) {
+    for (const [side, rotation] of Object.entries(faceRotations)) {
       const face = document.createElement("span");
       face.className = "notation-face";
-      if (colors.has(color)) face.dataset.color = color;
+      if (colors[side]) face.dataset.color = colors[side];
       face.style.transform = `${rotation} translateZ(calc(var(--cubie-size) / 2))`;
       element.append(face);
     }
     return { position, element };
   });
+}
+
+export function createScramblePreview(stage) {
+  const world = stage.querySelector("[data-cube]");
+  const solved = solvedCube();
+  let [pitch, yaw] = views.F;
+  let pointer;
+
+  function rotate(vertical, horizontal) {
+    pitch = Math.max(-90, Math.min(90, pitch + vertical));
+    yaw = (yaw + horizontal) % 360;
+    world.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`;
+  }
+
+  stage.addEventListener("pointerdown", event => {
+    if (pointer || event.button !== 0) return;
+    stage.setPointerCapture(event.pointerId);
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  stage.addEventListener("pointermove", event => {
+    if (pointer?.id !== event.pointerId) return;
+    rotate((pointer.y - event.clientY) * 0.5, (event.clientX - pointer.x) * 0.5);
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+  });
+  stage.addEventListener("lostpointercapture", event => {
+    if (pointer?.id === event.pointerId) pointer = undefined;
+  });
+
+  const arrowTurns = {
+    ArrowUp: [-15, 0], ArrowDown: [15, 0],
+    ArrowLeft: [0, -15], ArrowRight: [0, 15]
+  };
+  stage.addEventListener("keydown", event => {
+    const turn = arrowTurns[event.key];
+    if (!turn) return;
+    event.preventDefault();
+    rotate(...turn);
+  });
+
+  rotate(0, 0);
+  return algorithm => {
+    stage.hidden = !algorithm;
+    if (algorithm) {
+      world.replaceChildren(...makeCubies(applyMoves(solved, algorithm)).map(({ element }) => element));
+    }
+  };
 }
 
 export function createNotationDemo(demo) {
@@ -55,7 +108,7 @@ export function createNotationDemo(demo) {
   const description = demo.querySelector("[data-move-description]");
   const moveButtons = [...demo.querySelectorAll("[data-move]")];
   const directions = [...demo.querySelectorAll('input[name="turnDirection"]')];
-  const cubies = makeCubies();
+  const cubies = makeCubies(solvedCube());
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let selected = "R";
   let animation;

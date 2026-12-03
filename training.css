@@ -20,10 +20,66 @@ button:disabled {
   justify-self: start;
 }
 
-.app-nav {
+.app-header {
   position: absolute;
   top: 20px;
   left: 32px;
+  right: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-inline-start: auto;
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.theme-switch input {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: var(--panel-light);
+  color: var(--text);
+  cursor: inherit;
+}
+
+.theme-switch input::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  transition: transform .18s ease;
+}
+
+.theme-switch input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.theme-switch input:checked::before {
+  transform: translateX(16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-switch input::before {
+    transition: none;
+  }
 }
 
 .app-nav a,
@@ -49,8 +105,8 @@ button:disabled {
 .app-nav a[aria-current],
 .training-modes a[aria-current] {
   border-color: var(--accent);
-  background: #123047;
-  color: #bae6fd;
+  background: var(--accent-bg);
+  color: var(--accent-text);
 }
 
 a[aria-disabled="true"] {
@@ -78,10 +134,14 @@ body.guide {
   padding-top: 20px;
 }
 
-.guide .app-nav,
-.training .app-nav,
+.guide .app-header,
+.training .app-header,
 .training .scramble-box {
   position: static;
+}
+
+.training .app-header {
+  grid-column: 1 / -1;
 }
 
 .guide .app {
@@ -95,11 +155,7 @@ body.guide {
   padding-top: 20px;
 }
 
-.guide .app-nav {
-  align-self: flex-start;
-}
-
-.guide main > :not(.app-nav, .guide-content),
+.guide main > :not(.app-header, .guide-content),
 .guide aside {
   display: none;
 }
@@ -173,7 +229,7 @@ body.guide {
   align-self: start;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: #0b1425;
+  background: var(--notation-bg);
 }
 
 .notation-stage {
@@ -181,7 +237,7 @@ body.guide {
   min-height: 240px;
   overflow: hidden;
   perspective: 640px;
-  background: radial-gradient(ellipse at center, #20334d, transparent 72%);
+  background: radial-gradient(ellipse at center, var(--notation-highlight), transparent 72%);
 }
 
 .notation-world {
@@ -287,7 +343,7 @@ body.guide {
 .notation-moves button[aria-pressed="true"],
 .notation-play {
   border-color: var(--accent);
-  background: #123047;
+  background: var(--accent-bg);
 }
 
 .notation-directions {
@@ -368,6 +424,10 @@ body.guide {
   justify-items: end;
 }
 
+.algorithm-toggle input:checked::before {
+  background: #f8fafc;
+}
+
 .algorithm-hint {
   margin: 12px auto 0;
   padding: 10px 14px;
@@ -398,7 +458,7 @@ body.guide {
   padding: 20px 12px;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: rgba(15, 23, 42, .75);
+  background: var(--card-bg);
 }
 
 .training #timer {
@@ -485,7 +545,7 @@ body.guide {
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: rgba(15, 23, 42, .75);
+  background: var(--card-bg);
   text-align: left;
 }
 
@@ -546,8 +606,8 @@ body.guide {
 }
 
 .case-card:has(:checked) {
-  background: #14273b;
-  border-color: #4c7898;
+  background: var(--selected-card-bg);
+  border-color: var(--selected-card-border);
 }
 
 .case-card:has(:focus-visible) {
@@ -568,9 +628,9 @@ body.guide {
 }
 
 @media (max-width: 900px), (max-height: 780px) {
-  .app-nav {
+  .app-header {
     position: static;
-    align-self: start;
+    align-self: stretch;
   }
 
   .scramble-box {
@@ -633,4 +693,26 @@ body.guide {
 
 .training main:has(.target-preview[hidden]) .timer-wrap {
   grid-column: 1 / -1;
+}
+
+:root[data-theme="light"] :is(
+  .app-nav a[aria-current],
+  .training-modes a[aria-current],
+  .theme-switch input,
+  .algorithm-toggle input,
+  .notation-moves button,
+  .notation-play,
+  .notation-face,
+  .reset-session-btn,
+  .solve:hover
+) {
+  border-color: var(--border);
+}
+
+:root[data-theme="light"] .algorithm-toggle input:checked {
+  background: var(--accent);
+}
+
+:root[data-theme="light"] .sticker {
+  box-shadow: inset 0 0 0 1px var(--border);
 }
