@@ -306,15 +306,38 @@
       color: var(--accent);
     }
 
-    .account-bar a {
+    .account-bar .account-link {
+      border: 0;
+      background: none;
+      padding: 0;
       color: var(--accent);
+      font: inherit;
       font-weight: 700;
-      text-decoration: none;
+      cursor: pointer;
       white-space: nowrap;
     }
 
-    .account-bar a:hover {
+    .account-bar .account-link:hover {
       text-decoration: underline;
+    }
+
+    .username-dialog .field-label {
+      display: block;
+      margin: 10px 0 4px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .username-dialog button.link-btn {
+      margin-top: 8px;
+      background: none;
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .username-dialog button:disabled {
+      opacity: 0.6;
+      cursor: progress;
     }
 
     .username-dialog {
@@ -717,17 +740,26 @@
 
       <div id="accountBar" class="account-bar" hidden>
         <span id="accountText">Sign in to save your solves across devices.</span>
-        <a id="signInLink" href="/__account/signin">Sign in</a>
-        <a id="signOutLink" href="/__account/signout" hidden>Sign out</a>
+        <button type="button" id="signInBtn" class="account-link">Sign in</button>
+        <button type="button" id="signOutBtn" class="account-link" hidden>Sign out</button>
       </div>
 
-      <dialog id="usernameDialog" class="username-dialog">
-        <form id="usernameForm">
-          <h2>Pick a username</h2>
-          <p>Your solves are saved under this name. Use 3 to 20 letters, numbers, _ or -.</p>
-          <input id="usernameInput" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]{3,20}" />
-          <p id="usernameError" class="dialog-error" hidden></p>
-          <button type="submit">Save username</button>
+      <dialog id="accountDialog" class="username-dialog">
+        <form id="accountForm" novalidate>
+          <h2 id="accountDialogTitle">Sign in</h2>
+          <p id="accountDialogHint">Enter your username and PIN to load your saved solves.</p>
+          <label class="field-label" for="usernameInput">Username</label>
+          <input id="usernameInput" name="username" autocomplete="username" required maxlength="20" autocapitalize="off" spellcheck="false" />
+          <label class="field-label" for="pinInput">PIN (4 to 6 digits)</label>
+          <input id="pinInput" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required maxlength="6" />
+          <div id="confirmPinRow" hidden>
+            <label class="field-label" for="confirmPinInput">Type the PIN again</label>
+            <input id="confirmPinInput" name="confirmPin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" />
+          </div>
+          <p id="accountError" class="dialog-error" hidden></p>
+          <button type="submit" id="accountSubmit">Sign in</button>
+          <button type="button" id="accountSwitch" class="link-btn">New here? Create an account</button>
+          <button type="button" id="accountCancel" class="link-btn">Cancel</button>
         </form>
       </dialog>
 
@@ -849,8 +881,8 @@
       }
     }
 
-    // Accounts: guests keep times in this browser; a signed-in person with a username keeps them on the server.
-    const account = { signedIn: false, username: null };
+    // Accounts: guests keep times in this browser; someone signed in with a username and PIN keeps them on the server.
+    const account = { username: null };
     const accountText = byId("accountText");
 
     async function api(method, path, body) {
@@ -859,12 +891,17 @@
         headers: body === undefined ? {} : { "content-type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body)
       });
-      if (response.status === 401) {
-        account.signedIn = false;
-        account.username = null;
-        showAccount();
-      }
+      if (response.status === 401 && account.username && path.startsWith("/api/solves")) becomeGuest();
       return response;
+    }
+
+    function becomeGuest() {
+      account.username = null;
+      showAccount();
+      if (state === "idle") {
+        solves = readSolves(storageKeys[mode]);
+        render();
+      }
     }
 
     function remember(problem) {
@@ -903,14 +940,12 @@
 
     function showAccount() {
       byId("accountBar").hidden = false;
-      byId("signInLink").hidden = account.signedIn;
-      byId("signOutLink").hidden = !account.signedIn;
-      if (!account.signedIn) {
-        accountText.textContent = "Sign in to save your solves across devices.";
-      } else if (account.username) {
+      byId("signInBtn").hidden = Boolean(account.username);
+      byId("signOutBtn").hidden = !account.username;
+      if (account.username) {
         accountText.replaceChildren("Signed in as ", Object.assign(document.createElement("strong"), { textContent: "@" + account.username }));
       } else {
-        accountText.textContent = "Signed in. Pick a username to save your solves.";
+        accountText.textContent = "Sign in to save your solves across devices.";
       }
     }
 
@@ -934,55 +969,106 @@
       }
     }
 
-    function askUsername() {
-      const dialog = byId("usernameDialog");
-      const input = byId("usernameInput");
-      const error = byId("usernameError");
-      dialog.addEventListener("cancel", event => event.preventDefault());
-      return new Promise(resolve => {
-        byId("usernameForm").addEventListener("submit", async event => {
-          event.preventDefault();
-          error.hidden = true;
-          const response = await api("PUT", "/api/me", { username: input.value.trim() }).catch(() => null);
-          if (response?.ok) {
-            dialog.close();
-            resolve((await response.json()).username);
-            return;
-          }
-          error.textContent = response?.status === 409 ? "That username is taken. Try another."
-            : response?.status === 400 ? "Use 3 to 20 letters, numbers, _ or -."
-            : "Could not save the username. Try again.";
-          error.hidden = false;
-        });
-        dialog.showModal();
-        input.focus();
-      });
+    async function afterSignIn() {
+      showAccount();
+      await importLocalSolves();
+      if (state !== "idle") return;
+      solves = [];
+      render();
+      await loadRemoteSolves();
     }
+
+    // The sign-in / create-account dialog.
+    const accountDialog = byId("accountDialog");
+    const usernameInput = byId("usernameInput");
+    const pinInput = byId("pinInput");
+    const confirmPinInput = byId("confirmPinInput");
+    const accountError = byId("accountError");
+    let creating = false;
+
+    function setDialogMode(create) {
+      creating = create;
+      byId("accountDialogTitle").textContent = create ? "Create an account" : "Sign in";
+      byId("accountDialogHint").textContent = create
+        ? "Pick a username (3 to 20 letters, numbers, _ or -) and a 4 to 6 digit PIN. There is no way to reset a forgotten PIN, so pick one you'll remember."
+        : "Enter your username and PIN to load your saved solves.";
+      byId("accountSubmit").textContent = create ? "Create account" : "Sign in";
+      byId("accountSwitch").textContent = create ? "Already have an account? Sign in" : "New here? Create an account";
+      byId("confirmPinRow").hidden = !create;
+      pinInput.autocomplete = create ? "new-password" : "current-password";
+      accountError.hidden = true;
+    }
+
+    function showAccountError(message) {
+      accountError.textContent = message;
+      accountError.hidden = false;
+    }
+
+    byId("signInBtn").addEventListener("click", () => {
+      if (state !== "idle") return;
+      setDialogMode(false);
+      accountDialog.showModal();
+      usernameInput.focus();
+    });
+    byId("accountSwitch").addEventListener("click", () => setDialogMode(!creating));
+    byId("accountCancel").addEventListener("click", () => accountDialog.close());
+    accountDialog.addEventListener("close", () => {
+      pinInput.value = "";
+      confirmPinInput.value = "";
+    });
+
+    byId("accountForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      accountError.hidden = true;
+      const username = usernameInput.value.trim();
+      const pin = pinInput.value;
+      if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return showAccountError("Usernames are 3 to 20 letters, numbers, _ or -.");
+      if (!/^[0-9]{4,6}$/.test(pin)) return showAccountError("The PIN is 4 to 6 digits.");
+      if (creating && pin !== confirmPinInput.value) return showAccountError("The two PINs don't match.");
+      const submit = byId("accountSubmit");
+      submit.disabled = true;
+      try {
+        const response = await api("POST", creating ? "/api/signup" : "/api/signin", { username, pin });
+        const body = await response.json().catch(() => ({}));
+        if (response.ok) {
+          account.username = body.username;
+          accountDialog.close();
+          await afterSignIn();
+          return;
+        }
+        showAccountError(
+          response.status === 409 ? "That username is taken. Try another."
+          : response.status === 401 ? "Wrong username or PIN."
+          : response.status === 429 ? `Too many wrong PINs. Try again in ${body.minutes ?? 15} minutes.`
+          : body.error === "invalid_pin" ? "The PIN is 4 to 6 digits."
+          : body.error === "invalid_username" ? "Usernames are 3 to 20 letters, numbers, _ or -."
+          : "Something went wrong. Try again."
+        );
+      } catch {
+        showAccountError("Could not reach the site. Check your connection and try again.");
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    byId("signOutBtn").addEventListener("click", async () => {
+      if (state !== "idle") return;
+      await api("POST", "/api/signout").catch(() => null);
+      becomeGuest();
+    });
 
     async function startAccount() {
       let me;
       try {
-        me = await fetch("/__account/me");
+        me = await fetch("/api/me");
       } catch {
         return; // Opened as a file or offline: stay a guest, quietly.
       }
-      if (me.status === 404) return; // No sign-in at this address.
-      account.signedIn = me.status === 200 && Boolean((await me.json().catch(() => ({}))).user);
-      showAccount();
-      if (!account.signedIn) return;
-      try {
-        const profile = await api("GET", "/api/me");
-        if (!profile.ok) throw new Error(`profile failed: ${profile.status}`);
-        account.username = (await profile.json()).username ?? await askUsername();
-      } catch (error) {
-        remember(error);
-        return;
+      if (me.status === 200) {
+        account.username = (await me.json().catch(() => ({}))).username ?? null;
+        if (account.username) return afterSignIn();
       }
-      showAccount();
-      await importLocalSolves();
-      solves = [];
-      render();
-      await loadRemoteSolves();
+      if (me.status === 200 || me.status === 401) showAccount(); // Anything else: no accounts at this address.
     }
 
     /*

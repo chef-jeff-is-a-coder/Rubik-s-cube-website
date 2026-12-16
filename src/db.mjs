@@ -1,4 +1,4 @@
-// src/db.mjs: the database pool, migrations, and the profiles and solves data layer.
+// src/db.mjs: the database pool, migrations, and the accounts, sessions and solves data layer.
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { bootWalk, createFailoverPool, migrationsFrom } from '@turnzero/database';
@@ -6,6 +6,8 @@ import { bootWalk, createFailoverPool, migrationsFrom } from '@turnzero/database
 const MIGRATIONS = fileURLToPath(new URL('../migrations/', import.meta.url));
 const HEALTH_READ_MS = 2_000;
 const LIST_LIMIT = 5000;
+export const MAX_WRONG_PINS = 5;
+export const LOCK_MINUTES = 15;
 
 export function openLivePool() {
   const url = process.env.APP_DATABASE_URL;
@@ -50,24 +52,64 @@ export function createDataLayer(pool) {
       }
     },
 
-    async username(owner) {
-      const { rows } = await pool.query('SELECT username FROM "profiles" WHERE owner = $1', [owner]);
-      return rows[0]?.username ?? null;
-    },
-
-    // Sets or changes the owner's username. Returns 'taken' when someone else holds it, ignoring case.
-    async setUsername(owner, username) {
+    // Creates an account. Returns 'taken' when the username is in use, ignoring case.
+    async createAccount(id, username, pinHash, pinSalt) {
       try {
         await pool.query(
-          `INSERT INTO "profiles" (owner, username) VALUES ($1, $2)
-           ON CONFLICT (owner) DO UPDATE SET username = EXCLUDED.username`,
-          [owner, username],
+          'INSERT INTO "accounts" (id, username, pin_hash, pin_salt) VALUES ($1, $2, $3, $4)',
+          [id, username, pinHash, pinSalt],
         );
         return 'ok';
       } catch (error) {
         if (error?.code === '23505') return 'taken';
         throw error;
       }
+    },
+
+    async accountByUsername(username) {
+      const { rows } = await pool.query(
+        `SELECT id, username, pin_hash, pin_salt, locked_until > now() AS locked
+           FROM "accounts" WHERE lower(username) = lower($1)`,
+        [username],
+      );
+      return rows[0] ?? null;
+    },
+
+    // A wrong PIN: the fifth in a row locks the account for LOCK_MINUTES.
+    async recordWrongPin(id) {
+      await pool.query(
+        `UPDATE "accounts" SET
+           locked_until = CASE WHEN failed_pins + 1 >= ${MAX_WRONG_PINS} THEN now() + interval '${LOCK_MINUTES} minutes' ELSE locked_until END,
+           failed_pins = CASE WHEN failed_pins + 1 >= ${MAX_WRONG_PINS} THEN 0 ELSE failed_pins + 1 END
+         WHERE id = $1`,
+        [id],
+      );
+    },
+
+    async clearWrongPins(id) {
+      await pool.query('UPDATE "accounts" SET failed_pins = 0, locked_until = NULL WHERE id = $1', [id]);
+    },
+
+    async createSession(tokenHash, accountId, days) {
+      await pool.query('DELETE FROM "sessions" WHERE expires_at < now()');
+      await pool.query(
+        `INSERT INTO "sessions" (token_hash, account_id, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))`,
+        [tokenHash, accountId, days],
+      );
+    },
+
+    // The account behind a session token's hash, or null when it is unknown or expired.
+    async sessionAccount(tokenHash) {
+      const { rows } = await pool.query(
+        `SELECT a.id, a.username FROM "sessions" s JOIN "accounts" a ON a.id = s.account_id
+          WHERE s.token_hash = $1 AND s.expires_at > now()`,
+        [tokenHash],
+      );
+      return rows[0] ?? null;
+    },
+
+    async deleteSession(tokenHash) {
+      await pool.query('DELETE FROM "sessions" WHERE token_hash = $1', [tokenHash]);
     },
 
     // Oldest first, the order the page keeps.

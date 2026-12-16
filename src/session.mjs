@@ -1,37 +1,34 @@
-// src/session.mjs: the signed-in user who sent a request (from Turn Zero's server-sign-in example).
-import { makeVerifyClient } from '@turnzero/account';
+// src/session.mjs: PIN hashing and the session cookie for username + PIN accounts.
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 
-const SESSION_COOKIE = '__Host-turnzero_cloud_realm';
+const scryptAsync = promisify(scrypt);
+const KEY_LENGTH = 32;
+export const SESSION_COOKIE = '__Host-cube_session';
+export const SESSION_DAYS = 180;
 
-export function openLiveAccounts() {
-  const keys = process.env.TURNZERO_CLOUD_REALM_KEYS;
-  if (!process.env.TURNZERO_CLOUD_APP_TOKEN) throw new Error('TURNZERO_CLOUD_APP_TOKEN is not set, so no session can be verified.');
-  return makeVerifyClient({
-    baseUrl: process.env.TURNZERO_CLOUD_API,
-    credential: process.env.TURNZERO_CLOUD_APP_TOKEN,
-    ...(keys ? { realmKeys: keys } : {}),
-  });
+export async function hashPin(pin, salt = randomBytes(16)) {
+  return { hash: await scryptAsync(pin, salt, KEY_LENGTH), salt };
 }
 
-// The session token: the cookie's value from a browser, or a bearer token.
-export function sessionOf(request) {
-  const auth = request.headers.authorization ?? '';
-  const bearer = /^\s*Bearer\s+(\S+)\s*$/i.exec(auth)?.[1];
-  if (bearer?.startsWith('turnzero_cloud_usr_1.')) return bearer;
+export async function pinMatches(pin, hash, salt) {
+  const { hash: candidate } = await hashPin(pin, salt);
+  return candidate.length === hash.length && timingSafeEqual(candidate, hash);
+}
+
+export const newToken = () => randomBytes(32).toString('base64url');
+export const tokenHash = (token) => createHash('sha256').update(token).digest();
+
+// The session token from the request's cookie, or null.
+export function tokenOf(request) {
   for (const part of (request.headers.cookie ?? '').split(';')) {
-    const pair = part.replace(/^[ \t]+|[ \t]+$/g, '');
+    const pair = part.trim();
     const at = pair.indexOf('=');
-    if (at > 0 && pair.slice(0, at) === SESSION_COOKIE) return pair.slice(at + 1);
+    if (at > 0 && pair.slice(0, at) === SESSION_COOKIE) return pair.slice(at + 1) || null;
   }
   return null;
 }
 
-// The signed-in user's id, or null with no live session.
-export function createUserReader(accounts) {
-  return async (request) => {
-    const verdict = await accounts.verifySession(sessionOf(request), {
-      sessionHeader: request.headers['x-turnzero-cloud-session'] ?? null,
-    });
-    return 'user' in verdict ? verdict.user.id : null;
-  };
-}
+export const sessionCookie = (token) =>
+  `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
+export const clearedCookie = () => `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;

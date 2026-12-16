@@ -1,15 +1,20 @@
-// src/server.mjs: the health check, the page's files, and the signed-in person's username and solves.
+// src/server.mjs: the health check, the page's files, username + PIN accounts, and saved solves.
 //
-//   GET    /api/me                      { username }            (null until one is chosen)
-//   PUT    /api/me                      { username }            400 invalid_username, 409 username_taken
+//   POST   /api/signup                  { username, pin }       201, 400 invalid_username / invalid_pin, 409 username_taken
+//   POST   /api/signin                  { username, pin }       200, 401 wrong_username_or_pin, 429 locked
+//   POST   /api/signout                                         204
+//   GET    /api/me                      { username }            401 when signed out
 //   GET    /api/solves?mode=solves      [solve, ...] oldest first
 //   POST   /api/solves                  { mode, solves: [...] } adds up to 1000, skipping ids already saved
 //   DELETE /api/solves/<id>             one solve
 //   DELETE /api/solves?mode=oll         every solve of that mode ("Reset session")
 //
-// Every /api route needs a signed-in session; a username is needed for everything but /api/me.
+// Sign-up and sign-in set a session cookie; every other /api route needs it.
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { LOCK_MINUTES } from './db.mjs';
+import { SESSION_DAYS, clearedCookie, hashPin, newToken, pinMatches, sessionCookie, tokenHash, tokenOf } from './session.mjs';
 
 const CLIENT_FILES = Object.freeze({
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -24,6 +29,7 @@ const BODY_LIMIT = 600_000;
 const BATCH_LIMIT = 1000;
 const MODES = new Set(['solves', 'oll', 'pll']);
 const USERNAME = /^[A-Za-z0-9_-]{3,20}$/;
+const PIN = /^[0-9]{4,6}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROW_ROUTE = /^\/api\/solves\/([0-9a-fA-F-]{36})$/;
 const EARLIEST = Date.UTC(2000, 0, 1);
@@ -64,17 +70,25 @@ function solveFrom(posted) {
   return { id: String(posted.id).toLowerCase(), timeMs, scramble, caseId, date };
 }
 
-export function createAppServer({ db, userIdOf }) {
+export function createAppServer({ db }) {
   return createServer(async (request, response) => {
     const signal = abortSignalOf(request, response);
     signal.addEventListener('abort', () => response.destroy(), { once: true });
-    const send = (status, body) => {
+    const send = (status, body, cookie) => {
       if (response.destroyed) return;
-      response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+      if (cookie) headers['set-cookie'] = cookie;
+      response.writeHead(status, headers);
       response.end(JSON.stringify(body));
     };
-    const noContent = () => {
-      if (!response.destroyed) response.writeHead(204, { 'cache-control': 'no-store' }).end();
+    const noContent = (cookie) => {
+      if (response.destroyed) return;
+      response.writeHead(204, cookie ? { 'cache-control': 'no-store', 'set-cookie': cookie } : { 'cache-control': 'no-store' }).end();
+    };
+    const startSession = async (account, status) => {
+      const token = newToken();
+      await db.createSession(tokenHash(token), account.id, SESSION_DAYS);
+      send(status, { username: account.username }, sessionCookie(token));
     };
     const readJson = async () => {
       if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '')) {
@@ -105,25 +119,46 @@ export function createAppServer({ db, userIdOf }) {
       }
       if (!pathname?.startsWith('/api/')) return send(404, { error: 'not_found' });
 
-      const user = await userIdOf(request);
-      if (user === null) return send(401, { error: 'sign_in_required' });
       const host = process.env.APP_PUBLIC_HOST;
       if (request.method !== 'GET' && request.headers.origin && host && request.headers.origin !== `https://${host}`) {
         return send(403, { error: 'origin_refused' });
       }
 
-      if (pathname === '/api/me') {
-        if (request.method === 'GET') return send(200, { username: await db.username(user) });
-        if (request.method === 'PUT') {
-          const username = String((await readJson())?.username ?? '').trim();
+      if (request.method === 'POST' && (pathname === '/api/signup' || pathname === '/api/signin')) {
+        const posted = await readJson();
+        const username = String(posted?.username ?? '').trim();
+        const pin = String(posted?.pin ?? '');
+        if (pathname === '/api/signup') {
           if (!USERNAME.test(username)) return send(400, { error: 'invalid_username' });
-          const outcome = await db.setUsername(user, username);
-          return outcome === 'taken' ? send(409, { error: 'username_taken' }) : send(200, { username });
+          if (!PIN.test(pin)) return send(400, { error: 'invalid_pin' });
+          const { hash, salt } = await hashPin(pin);
+          const account = { id: randomUUID(), username };
+          if ((await db.createAccount(account.id, username, hash, salt)) === 'taken') return send(409, { error: 'username_taken' });
+          return startSession(account, 201);
         }
-        return send(405, { error: 'method_not_allowed' });
+        const account = USERNAME.test(username) && PIN.test(pin) ? await db.accountByUsername(username) : null;
+        if (account?.locked) return send(429, { error: 'locked', minutes: LOCK_MINUTES });
+        if (!account || !(await pinMatches(pin, account.pin_hash, account.pin_salt))) {
+          if (account) await db.recordWrongPin(account.id);
+          return send(401, { error: 'wrong_username_or_pin' });
+        }
+        await db.clearWrongPins(account.id);
+        return startSession(account, 200);
       }
 
-      if (!(await db.username(user))) return send(403, { error: 'username_required' });
+      const token = tokenOf(request);
+      if (request.method === 'POST' && pathname === '/api/signout') {
+        if (token) await db.deleteSession(tokenHash(token));
+        return noContent(clearedCookie());
+      }
+
+      const account = token ? await db.sessionAccount(tokenHash(token)) : null;
+      if (account === null) return send(401, { error: 'sign_in_required' });
+      const user = account.id;
+
+      if (pathname === '/api/me') {
+        return request.method === 'GET' ? send(200, { username: account.username }) : send(405, { error: 'method_not_allowed' });
+      }
 
       const row = ROW_ROUTE.exec(pathname);
       if (row && request.method === 'DELETE') {
