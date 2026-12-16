@@ -1436,7 +1436,9 @@
 
     // Return Space to the timer after a pointer interaction while preserving keyboard focus.
     document.addEventListener("click", event => {
-      if (event.detail) event.target.closest("a, button, input")?.blur();
+      // Text fields (the sign-in dialog) keep focus so people can type in them.
+      if (!event.detail || event.target.closest("dialog")) return;
+      event.target.closest("a, button, input[type='checkbox'], input[type='radio']")?.blur();
     });
 
     for (const link of Object.values(pageLinks)) {
