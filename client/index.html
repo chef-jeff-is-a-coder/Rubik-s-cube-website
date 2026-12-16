@@ -98,14 +98,25 @@
       font-family: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
       letter-spacing: 0.01em;
       background: radial-gradient(circle at center, var(--bg-highlight) 0%, var(--bg) 70%);
+      background-attachment: fixed;
       color: var(--text);
-      overflow: hidden;
     }
 
     .app {
       display: grid;
       grid-template-columns: 1fr 340px;
       min-height: 100vh;
+    }
+
+    /* The page scrolls as one; on the timer page the timer stays in view while the solves list scrolls past. */
+    @media (min-width: 901px) and (min-height: 781px) {
+      body:not(.training):not(.guide) main {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        box-sizing: border-box;
+        align-self: start;
+      }
     }
 
     main {
@@ -251,8 +262,6 @@
       border-left: 1px solid var(--border);
       background: var(--sidebar-bg);
       padding: 22px;
-      overflow-y: auto;
-      max-height: 100vh;
     }
 
     .aside-header {
