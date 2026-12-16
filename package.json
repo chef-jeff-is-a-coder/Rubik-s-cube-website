@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@turnzero/database": "file:lib/database",
-    "pg": "8.22.0"
+    "pg": "8.22.0",
+    "ws": "8.18.3"
   }
 }

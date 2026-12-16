@@ -147,6 +147,49 @@ export function createDataLayer(pool) {
       return rowCount === 1;
     },
 
+    async saveBattle(b) {
+      await pool.query(
+        `INSERT INTO "battles" (id, player_a, player_b, scrambles, a_times, b_times, a_average, b_average, winner, forfeit_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [b.id, b.playerA, b.playerB, b.scrambles, b.aTimes, b.bTimes, b.aAverage, b.bAverage, b.winner, b.forfeitBy, b.createdAt],
+      );
+    },
+
+    // The account's win/loss/tie record and its 20 most recent battles, from its own side.
+    async battleHistory(accountId) {
+      const record = await pool.query(
+        `SELECT count(*) FILTER (WHERE winner = $1)::int AS wins,
+                count(*) FILTER (WHERE winner IS NOT NULL AND winner <> $1)::int AS losses,
+                count(*) FILTER (WHERE winner IS NULL)::int AS ties
+           FROM "battles" WHERE player_a = $1 OR player_b = $1`,
+        [accountId],
+      );
+      const { rows } = await pool.query(
+        `SELECT b.id, b.finished_at, o.username AS opponent,
+                CASE WHEN b.winner IS NULL THEN 'tie' WHEN b.winner = $1 THEN 'win' ELSE 'loss' END AS outcome,
+                b.forfeit_by IS NOT NULL AS forfeit,
+                CASE WHEN b.player_a = $1 THEN b.a_average ELSE b.b_average END AS your_average,
+                CASE WHEN b.player_a = $1 THEN b.b_average ELSE b.a_average END AS their_average
+           FROM "battles" b
+           JOIN "accounts" o ON o.id = CASE WHEN b.player_a = $1 THEN b.player_b ELSE b.player_a END
+          WHERE b.player_a = $1 OR b.player_b = $1
+          ORDER BY b.finished_at DESC LIMIT 20`,
+        [accountId],
+      );
+      return {
+        record: record.rows[0],
+        battles: rows.map((row) => ({
+          id: row.id,
+          opponent: row.opponent,
+          outcome: row.outcome,
+          forfeit: row.forfeit,
+          yourAverage: row.your_average,
+          theirAverage: row.their_average,
+          date: new Date(row.finished_at).toISOString(),
+        })),
+      };
+    },
+
     async clearMode(owner, mode) {
       const { rowCount } = await pool.query('DELETE FROM "solves" WHERE owner = $1 AND mode = $2', [owner, mode]);
       return rowCount;

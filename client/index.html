@@ -110,7 +110,7 @@
 
     /* The page scrolls as one; on the timer page the timer stays in view while the solves list scrolls past. */
     @media (min-width: 901px) and (min-height: 781px) {
-      body:not(.training):not(.guide) main {
+      body:not(.training):not(.guide):not(.battle) main {
         position: sticky;
         top: 0;
         height: 100vh;
@@ -342,6 +342,241 @@
       background: none;
       color: var(--accent);
       font-weight: 500;
+    }
+
+    /* Battle page */
+    .battle main > :not(.app-header, .battle-content),
+    .battle aside {
+      display: none;
+    }
+
+    .battle .app-header {
+      position: static;
+    }
+
+    .battle main {
+      justify-content: flex-start;
+      gap: 20px;
+    }
+
+    .battle-content {
+      display: grid;
+      gap: 16px;
+      width: min(100%, 820px);
+      text-align: left;
+    }
+
+    .battle-content h1 {
+      margin: 0;
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      outline: none;
+    }
+
+    .battle-content h2 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+    }
+
+    .battle-lead,
+    .battle-hint,
+    .battle-status,
+    .battle-empty {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .battle-status:empty {
+      display: none;
+    }
+
+    .battle-panel {
+      display: grid;
+      gap: 14px;
+      justify-items: start;
+      padding: 20px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--card-bg);
+    }
+
+    .battle-panel p {
+      margin: 0;
+    }
+
+    .battle-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 20px;
+      background: var(--accent);
+      color: var(--bg);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .battle-btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .battle-btn.secondary {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+    }
+
+    .battle-btn.danger {
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.12);
+      color: var(--danger-text);
+    }
+
+    .battle-arena {
+      justify-items: stretch;
+    }
+
+    .battle-arena > .battle-btn.danger {
+      justify-self: start;
+    }
+
+    .battle-versus {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 1.05rem;
+    }
+
+    .battle-versus strong {
+      color: var(--accent);
+    }
+
+    .battle-round {
+      font-weight: 700;
+    }
+
+    .battle-chip {
+      justify-self: end;
+      padding: 4px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .battle-chip[data-state="solving"] {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .battle-chip[data-state="done"] {
+      border-color: var(--ready);
+      color: var(--ready);
+    }
+
+    .battle-chip[data-state="away"] {
+      color: var(--danger-text);
+    }
+
+    .battle-scramble {
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .battle-solve {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    .battle-cube-box {
+      position: relative;
+      width: 200px;
+      height: 200px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+    }
+
+    .battle-clock {
+      display: grid;
+      justify-items: center;
+      gap: 12px;
+    }
+
+    .battle-timer {
+      font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+      font-size: clamp(3rem, 9vw, 5.5rem);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      transition: color 0.15s ease;
+    }
+
+    body.ready .battle-timer {
+      color: var(--ready);
+    }
+
+    .battle-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .battle-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .battle-table th,
+    .battle-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .battle-table th {
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .battle-record {
+      margin: 0 0 8px;
+      font-weight: 700;
+    }
+
+    .battle-history-list {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .battle-history-item {
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 10px;
+      background: var(--card-bg);
+    }
+
+    .battle-history-item.win {
+      border-left-color: var(--ready);
+    }
+
+    .battle-history-item.loss {
+      border-left-color: #ef4444;
     }
 
     .username-dialog button:disabled {
@@ -593,6 +828,7 @@
         <nav class="app-nav" aria-label="App pages">
           <a href="#solves" id="solveNav" aria-current="page">Timer</a>
           <a href="#training" id="trainingNav">Training</a>
+          <a href="#battle" id="battleNav">Battle</a>
           <a href="#how-to-use" id="guideNav">How to use</a>
         </nav>
         <label class="theme-switch" hidden>
@@ -739,6 +975,71 @@
           </div>
         </section>
       </article>
+
+      <article class="battle-content" id="battleContent" aria-labelledby="battleTitle" hidden>
+        <h1 id="battleTitle" tabindex="-1">Battle</h1>
+        <p class="battle-lead">Race a random cuber who is also looking for a battle. You both get the same five scrambles, and the better average of 5 wins (best and worst solves dropped, as in WCA).</p>
+
+        <section class="battle-panel" id="battleSignedOut" hidden>
+          <p>Sign in or create an account to battle other cubers.</p>
+          <button type="button" class="battle-btn" id="battleSignInBtn">Sign in</button>
+        </section>
+
+        <section class="battle-panel" id="battleLobby" hidden>
+          <button type="button" class="battle-btn" id="battleFindBtn">Find opponent</button>
+          <button type="button" class="battle-btn secondary" id="battleCancelBtn" hidden>Stop searching</button>
+        </section>
+
+        <section class="battle-panel battle-arena" id="battleArena" hidden>
+          <div class="battle-versus">
+            <span><strong id="battleYou"></strong></span>
+            <span class="battle-round" id="battleRound"></span>
+            <span>vs <strong id="battleOpponent"></strong></span>
+          </div>
+          <p class="battle-chip" id="battleOpponentState"></p>
+          <div class="battle-scramble" id="battleScramble"></div>
+          <div class="battle-solve">
+            <div class="battle-cube-box">
+              <div class="scramble-cube-stage" id="battleCube" tabindex="0" role="img"
+                   aria-label="This round's scrambled cube. Drag or use the arrow keys to rotate." hidden>
+                <div class="notation-world" data-cube aria-hidden="true"></div>
+              </div>
+            </div>
+            <div class="battle-clock">
+              <div class="battle-timer" id="battleTimer">0.000</div>
+              <div class="battle-actions">
+                <button type="button" class="battle-btn" id="battleTimerBtn">Start timer</button>
+                <button type="button" class="battle-btn secondary" id="battleDnfBtn" hidden>DNF</button>
+              </div>
+              <p class="battle-hint" id="battleHint"></p>
+            </div>
+          </div>
+          <table class="battle-table">
+            <thead><tr><th>Round</th><th>You</th><th id="battleOppHead">Opponent</th></tr></thead>
+            <tbody id="battleTimes"></tbody>
+          </table>
+          <button type="button" class="battle-btn danger" id="battleForfeitBtn">Forfeit</button>
+        </section>
+
+        <section class="battle-panel" id="battleResult" hidden>
+          <h2 id="battleResultTitle"></h2>
+          <p id="battleResultText"></p>
+          <table class="battle-table">
+            <thead><tr><th>Round</th><th>You</th><th id="battleResultOppHead">Opponent</th></tr></thead>
+            <tbody id="battleResultTimes"></tbody>
+          </table>
+          <button type="button" class="battle-btn" id="battleAgainBtn">Find another opponent</button>
+        </section>
+
+        <p class="battle-status" id="battleStatus" role="status"></p>
+
+        <section class="battle-history" id="battleHistory" hidden>
+          <h2>Your battles</h2>
+          <p class="battle-record" id="battleRecord"></p>
+          <p class="battle-empty" id="battleHistoryEmpty">No battles yet.</p>
+          <ol class="battle-history-list" id="battleHistoryList"></ol>
+        </section>
+      </article>
     </main>
 
     <aside>
@@ -801,6 +1102,7 @@
   <script type="module">
     import { createCasePicker, caseName, cubeDiagram } from "./last-layer.js";
     import { createNotationDemo, createScramblePreview } from "./notation-demo.js";
+    import { createBattle } from "./battle.js";
 
     const timerEl = document.getElementById("timer");
     const touchTimerBtn = document.getElementById("touchTimerBtn");
@@ -849,9 +1151,11 @@
     });
     const guideContent = byId("guideContent");
     createNotationDemo(byId("notationDemo"));
+    let battleUi = null;
     const pageLinks = {
       solves: byId("solveNav"),
       training: byId("trainingNav"),
+      battle: byId("battleNav"),
       guide: byId("guideNav"),
       oll: byId("ollNav"),
       pll: byId("pllNav")
@@ -948,6 +1252,7 @@
     }
 
     function showAccount() {
+      battleUi?.accountChanged();
       byId("accountBar").hidden = false;
       byId("signInBtn").hidden = Boolean(account.username);
       byId("signOutBtn").hidden = !account.username;
@@ -1013,12 +1318,15 @@
       accountError.hidden = false;
     }
 
-    byId("signInBtn").addEventListener("click", () => {
-      if (state !== "idle") return;
+    // The dialog lives at the end of the page so pages that hide the sidebar (Battle) can still open it.
+    document.body.append(accountDialog);
+    function openSignIn() {
+      if (state !== "idle" || accountDialog.open) return;
       setDialogMode(false);
       accountDialog.showModal();
       usernameInput.focus();
-    });
+    }
+    byId("signInBtn").addEventListener("click", openSignIn);
     byId("accountSwitch").addEventListener("click", () => setDialogMode(!creating));
     byId("accountCancel").addEventListener("click", () => accountDialog.close());
     accountDialog.addEventListener("close", () => {
@@ -1357,28 +1665,45 @@
     function showPage() {
       const route = location.hash;
       const guide = route === "#how-to-use";
-      const nextMode = guide ? mode : route === "#training" ? lastTrainingMode
+      const battle = route === "#battle";
+      const away = guide || battle;
+      const nextMode = away ? mode : route === "#training" ? lastTrainingMode
         : route === "#oll" || route === "#pll" ? route.slice(1) : "solves";
       const modeChanged = mode !== nextMode;
       if (state !== "idle") {
-        if (guide || modeChanged) history.replaceState(null, "", "#" + mode);
+        if (away || modeChanged) history.replaceState(null, "", "#" + mode);
         return;
       }
+      const battleContent = byId("battleContent");
+      if (!battle && !battleContent.hidden && battleUi?.busy()) {
+        if (!confirm("Leave the battle? You will forfeit it.")) {
+          history.replaceState(null, "", "#battle");
+          return;
+        }
+      }
 
-      const fromGuide = !guideContent.hidden;
+      const fromGuide = !guideContent.hidden || !battleContent.hidden;
       const training = nextMode !== "solves";
-      const activePage = guide ? "guide" : training ? "training" : "solves";
+      const activePage = guide ? "guide" : battle ? "battle" : training ? "training" : "solves";
       for (const [page, link] of Object.entries(pageLinks)) {
-        if (page === activePage || (!guide && page === nextMode)) {
+        if (page === activePage || (!away && page === nextMode)) {
           link.setAttribute("aria-current", "page");
         } else {
           link.removeAttribute("aria-current");
         }
       }
       guideContent.hidden = !guide;
+      battleContent.hidden = !battle;
       document.body.classList.toggle("guide", guide);
-      document.body.classList.toggle("training", !guide && training);
-      if (guide || fromGuide || modeChanged) window.scrollTo(0, 0);
+      document.body.classList.toggle("battle", battle);
+      document.body.classList.toggle("training", !away && training);
+      if (away || fromGuide || modeChanged) window.scrollTo(0, 0);
+      if (battle) {
+        battleUi?.show();
+        byId("battleTitle").focus({ preventScroll: true });
+        return;
+      }
+      battleUi?.hide();
       if (guide) {
         byId("guideTitle").focus({ preventScroll: true });
         return;
@@ -1417,7 +1742,8 @@
     }
 
     document.addEventListener("keydown", event => {
-      if (event.code !== "Space" || !guideContent.hidden || isInteractive(event.target)) return;
+      if (event.code !== "Space" || !guideContent.hidden || !byId("battleContent").hidden
+        || isInteractive(event.target)) return;
       event.preventDefault();
       if (event.repeat) return;
 
@@ -1483,6 +1809,11 @@
     });
 
     const scrambleGenerator = loadScrambleGenerator();
+    battleUi = createBattle({
+      getUsername: () => account.username,
+      openSignIn,
+      makeScramble: generateFullSolveScramble
+    });
     showPage();
     startAccount();
   </script>

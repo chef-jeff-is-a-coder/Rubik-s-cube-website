@@ -22,6 +22,7 @@ const CLIENT_FILES = Object.freeze({
   '/last-layer.js': ['last-layer.js', 'text/javascript; charset=utf-8'],
   '/notation-demo.js': ['notation-demo.js', 'text/javascript; charset=utf-8'],
   '/training.css': ['training.css', 'text/css; charset=utf-8'],
+  '/battle.js': ['battle.js', 'text/javascript; charset=utf-8'],
   '/logo.png': ['logo.png', 'image/png'],
 });
 
@@ -158,6 +159,9 @@ export function createAppServer({ db }) {
 
       if (pathname === '/api/me') {
         return request.method === 'GET' ? send(200, { username: account.username }) : send(405, { error: 'method_not_allowed' });
+      }
+      if (pathname === '/api/battles') {
+        return request.method === 'GET' ? send(200, await db.battleHistory(user)) : send(405, { error: 'method_not_allowed' });
       }
 
       const row = ROW_ROUTE.exec(pathname);
