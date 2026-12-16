@@ -284,6 +284,92 @@
       background: rgba(239, 68, 68, 0.25);
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
+    .account-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel);
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .account-bar strong {
+      color: var(--accent);
+    }
+
+    .account-bar a {
+      color: var(--accent);
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .account-bar a:hover {
+      text-decoration: underline;
+    }
+
+    .username-dialog {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--panel);
+      color: inherit;
+      padding: 22px;
+      max-width: 360px;
+    }
+
+    .username-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.55);
+    }
+
+    .username-dialog h2 {
+      margin: 0 0 6px;
+      font-size: 1.2rem;
+    }
+
+    .username-dialog p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .username-dialog input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+
+    .username-dialog .dialog-error {
+      color: var(--danger-text);
+      margin: 8px 0 0;
+    }
+
+    .username-dialog button {
+      margin-top: 14px;
+      width: 100%;
+      padding: 10px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
     .stats {
       display: grid;
       gap: 12px;
@@ -629,6 +715,22 @@
         <button id="resetSessionBtn" class="reset-session-btn">Reset session</button>
       </div>
 
+      <div id="accountBar" class="account-bar" hidden>
+        <span id="accountText">Sign in to save your solves across devices.</span>
+        <a id="signInLink" href="/__account/signin">Sign in</a>
+        <a id="signOutLink" href="/__account/signout" hidden>Sign out</a>
+      </div>
+
+      <dialog id="usernameDialog" class="username-dialog">
+        <form id="usernameForm">
+          <h2>Pick a username</h2>
+          <p>Your solves are saved under this name. Use 3 to 20 letters, numbers, _ or -.</p>
+          <input id="usernameInput" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]{3,20}" />
+          <p id="usernameError" class="dialog-error" hidden></p>
+          <button type="submit">Save username</button>
+        </form>
+      </dialog>
+
       <section class="stats">
         <div class="stat">
           <span id="totalLabel">Total solves</span>
@@ -739,11 +841,148 @@
     }
 
     function saveSolves() {
+      if (account.username) return; // Signed in: the server keeps the times.
       try {
         localStorage.setItem(storageKeys[mode], JSON.stringify(solves));
       } catch {
         // Keep the current session available if storage is blocked.
       }
+    }
+
+    // Accounts: guests keep times in this browser; a signed-in person with a username keeps them on the server.
+    const account = { signedIn: false, username: null };
+    const accountText = byId("accountText");
+
+    async function api(method, path, body) {
+      const response = await fetch(path, {
+        method,
+        headers: body === undefined ? {} : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+      if (response.status === 401) {
+        account.signedIn = false;
+        account.username = null;
+        showAccount();
+      }
+      return response;
+    }
+
+    function remember(problem) {
+      console.warn(problem);
+      accountText.textContent = "Could not reach your saved solves. Times from now on may not be saved.";
+    }
+
+    async function loadRemoteSolves() {
+      const wanted = mode;
+      try {
+        const response = await api("GET", `/api/solves?mode=${wanted}`);
+        if (!response.ok) throw new Error(`load failed: ${response.status}`);
+        const loaded = await response.json();
+        if (mode !== wanted) return;
+        const pending = solves.filter(solve => !loaded.some(saved => saved.id === solve.id));
+        solves = loaded.concat(pending);
+        render();
+      } catch (error) {
+        remember(error);
+      }
+    }
+
+    function uploadSolve(solve, solveMode) {
+      if (!account.username) return;
+      api("POST", "/api/solves", { mode: solveMode, solves: [solve] })
+        .then(response => { if (!response.ok) throw new Error(`save failed: ${response.status}`); })
+        .catch(remember);
+    }
+
+    function removeSolve(solve) {
+      if (!account.username) return;
+      api("DELETE", `/api/solves/${solve.id}`)
+        .then(response => { if (!response.ok && response.status !== 404) throw new Error(`delete failed: ${response.status}`); })
+        .catch(remember);
+    }
+
+    function showAccount() {
+      byId("accountBar").hidden = false;
+      byId("signInLink").hidden = account.signedIn;
+      byId("signOutLink").hidden = !account.signedIn;
+      if (!account.signedIn) {
+        accountText.textContent = "Sign in to save your solves across devices.";
+      } else if (account.username) {
+        accountText.replaceChildren("Signed in as ", Object.assign(document.createElement("strong"), { textContent: "@" + account.username }));
+      } else {
+        accountText.textContent = "Signed in. Pick a username to save your solves.";
+      }
+    }
+
+    async function importLocalSolves() {
+      const local = Object.entries(storageKeys)
+        .map(([solveMode, key]) => [solveMode, readSolves(key).filter(solve => /^[0-9a-f-]{36}$/i.test(solve?.id) && solve.time >= 0.001 && solve.time <= 3600)])
+        .filter(([, list]) => list.length);
+      const total = local.reduce((sum, [, list]) => sum + list.length, 0);
+      if (!total) return;
+      if (!confirm(`Copy the ${total} time${total === 1 ? "" : "s"} saved in this browser to @${account.username}?`)) return;
+      try {
+        for (const [solveMode, list] of local) {
+          for (let start = 0; start < list.length; start += 1000) {
+            const response = await api("POST", "/api/solves", { mode: solveMode, solves: list.slice(start, start + 1000) });
+            if (!response.ok) throw new Error(`import failed: ${response.status}`);
+          }
+          localStorage.removeItem(storageKeys[solveMode]);
+        }
+      } catch (error) {
+        remember(error);
+      }
+    }
+
+    function askUsername() {
+      const dialog = byId("usernameDialog");
+      const input = byId("usernameInput");
+      const error = byId("usernameError");
+      dialog.addEventListener("cancel", event => event.preventDefault());
+      return new Promise(resolve => {
+        byId("usernameForm").addEventListener("submit", async event => {
+          event.preventDefault();
+          error.hidden = true;
+          const response = await api("PUT", "/api/me", { username: input.value.trim() }).catch(() => null);
+          if (response?.ok) {
+            dialog.close();
+            resolve((await response.json()).username);
+            return;
+          }
+          error.textContent = response?.status === 409 ? "That username is taken. Try another."
+            : response?.status === 400 ? "Use 3 to 20 letters, numbers, _ or -."
+            : "Could not save the username. Try again.";
+          error.hidden = false;
+        });
+        dialog.showModal();
+        input.focus();
+      });
+    }
+
+    async function startAccount() {
+      let me;
+      try {
+        me = await fetch("/__account/me");
+      } catch {
+        return; // Opened as a file or offline: stay a guest, quietly.
+      }
+      if (me.status === 404) return; // No sign-in at this address.
+      account.signedIn = me.status === 200 && Boolean((await me.json().catch(() => ({}))).user);
+      showAccount();
+      if (!account.signedIn) return;
+      try {
+        const profile = await api("GET", "/api/me");
+        if (!profile.ok) throw new Error(`profile failed: ${profile.status}`);
+        account.username = (await profile.json()).username ?? await askUsername();
+      } catch (error) {
+        remember(error);
+        return;
+      }
+      showAccount();
+      await importLocalSolves();
+      solves = [];
+      render();
+      await loadRemoteSolves();
     }
 
     /*
@@ -944,7 +1183,8 @@
         }
 
         solveEl.querySelector(".delete-btn").addEventListener("click", () => {
-          solves.splice(actualIndex, 1);
+          const [removed] = solves.splice(actualIndex, 1);
+          if (removed) removeSolve(removed);
           saveSolves();
           render();
         });
@@ -990,13 +1230,15 @@
       touchTimerBtn.textContent = "Start timer";
       timerEl.textContent = formatTime(finalTime);
 
-      solves.push({
+      const solve = {
         id: crypto.randomUUID(),
         time: finalTime,
         scramble: currentScramble,
         caseId: mode === "solves" ? undefined : currentCase,
         date: new Date().toISOString()
-      });
+      };
+      solves.push(solve);
+      uploadSolve(solve, mode);
 
       saveSolves();
       render();
@@ -1050,7 +1292,8 @@
 
       if (modeChanged) {
         mode = nextMode;
-        solves = readSolves(storageKeys[mode]);
+        solves = account.username ? [] : readSolves(storageKeys[mode]);
+        if (account.username) loadRemoteSolves();
         timerEl.textContent = "0.000";
       }
 
@@ -1132,6 +1375,11 @@
       if (!confirmed) return;
 
       solves = [];
+      if (account.username) {
+        api("DELETE", `/api/solves?mode=${mode}`)
+          .then(response => { if (!response.ok) throw new Error(`reset failed: ${response.status}`); })
+          .catch(remember);
+      }
       saveSolves();
       timerEl.textContent = "0.000";
       render();
@@ -1139,6 +1387,7 @@
 
     const scrambleGenerator = loadScrambleGenerator();
     showPage();
+    startAccount();
   </script>
 </body>
 </html>

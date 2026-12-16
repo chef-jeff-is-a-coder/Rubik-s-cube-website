@@ -1,0 +1,13 @@
+{
+  "name": "rubiks-cube-timer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.mjs"
+  },
+  "dependencies": {
+    "@turnzero/account": "file:lib/account",
+    "@turnzero/database": "file:lib/database",
+    "pg": "8.22.0"
+  }
+}

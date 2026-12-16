@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "application": "f91a8db2-c4d1-4ab8-9b99-10df5f2d2c07",
+  "services": [{ "kind": "database" }, { "kind": "accounts" }],
+  "health": "/health",
+  "smoke_paths": ["/", "/last-layer.js", "/notation-demo.js", "/training.css"],
+  "region": "usa",
+  "egress": [],
+  "audience": { "kind": "public" },
+  "packages": [
+    { "name": "account", "version": "0.33.0" },
+    { "name": "database", "version": "0.16.3" }
+  ],
+  "realm": {
+    "sign_in_style": { "accent": "#38bdf8", "appearance": "system", "mark": "logo.png" }
+  }
+}
