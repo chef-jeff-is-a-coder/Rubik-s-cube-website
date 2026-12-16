@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Rubik's Cube Timer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;800&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap" />
 
   <script>
     (() => {
@@ -92,7 +95,8 @@
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: Arial, Helvetica, sans-serif;
+      font-family: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+      letter-spacing: 0.01em;
       background: radial-gradient(circle at center, var(--bg-highlight) 0%, var(--bg) 70%);
       color: var(--text);
       overflow: hidden;
@@ -162,6 +166,8 @@
     }
 
     #timer {
+      font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+      letter-spacing: -0.04em;
       font-variant-numeric: tabular-nums;
       font-size: clamp(5rem, 14vw, 13rem);
       font-weight: 800;
