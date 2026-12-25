@@ -4,6 +4,8 @@
 //   POST   /api/signin                  { username, pin }       200, 401 wrong_username_or_pin, 429 locked
 //   POST   /api/signout                                         204
 //   GET    /api/me                      { username }            401 when signed out
+//   GET    /api/battles                 your record and 20 most recent battles
+//   GET    /api/stats                   battle rankings (public); `me` holds your streaks and win dates when signed in
 //   GET    /api/solves?mode=solves      [solve, ...] oldest first
 //   POST   /api/solves                  { mode, solves: [...] } adds up to 1000, skipping ids already saved
 //   DELETE /api/solves/<id>             one solve
@@ -23,6 +25,7 @@ const CLIENT_FILES = Object.freeze({
   '/notation-demo.js': ['notation-demo.js', 'text/javascript; charset=utf-8'],
   '/training.css': ['training.css', 'text/css; charset=utf-8'],
   '/battle.js': ['battle.js', 'text/javascript; charset=utf-8'],
+  '/stats.js': ['stats.js', 'text/javascript; charset=utf-8'],
   '/logo.png': ['logo.png', 'image/png'],
 });
 
@@ -154,6 +157,10 @@ export function createAppServer({ db }) {
       }
 
       const account = token ? await db.sessionAccount(tokenHash(token)) : null;
+      // Rankings are public; the signed-in player's own numbers come with them.
+      if (pathname === '/api/stats') {
+        return request.method === 'GET' ? send(200, await db.battleStats(account)) : send(405, { error: 'method_not_allowed' });
+      }
       if (account === null) return send(401, { error: 'sign_in_required' });
       const user = account.id;
 

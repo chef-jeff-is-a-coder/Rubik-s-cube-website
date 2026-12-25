@@ -9,6 +9,6 @@
   "egress": [],
   "audience": { "kind": "public" },
   "packages": [
-    { "name": "database", "version": "0.16.3" }
+    { "name": "database", "version": "0.16.4" }
   ]
 }

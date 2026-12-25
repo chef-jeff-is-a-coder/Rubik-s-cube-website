@@ -190,6 +190,77 @@ export function createDataLayer(pool) {
       };
     },
 
+    // Battle rankings for everyone, plus the signed-in account's own numbers (`me`, null when signed out).
+    // A win streak is a run of wins in a row; a loss or a tie ends it. Forfeit wins count as wins.
+    async battleStats(account) {
+      const accountId = account?.id ?? null;
+      const { rows } = await pool.query(
+        `WITH results AS (
+           SELECT player_a AS player, id, finished_at,
+                  CASE WHEN winner = player_a THEN 'win' WHEN winner IS NULL THEN 'tie' ELSE 'loss' END AS outcome
+             FROM "battles"
+           UNION ALL
+           SELECT player_b, id, finished_at,
+                  CASE WHEN winner = player_b THEN 'win' WHEN winner IS NULL THEN 'tie' ELSE 'loss' END
+             FROM "battles"
+         ), runs AS (
+           -- Each non-win starts a new group, so the wins in a group form one streak.
+           SELECT player, outcome,
+                  sum(CASE WHEN outcome = 'win' THEN 0 ELSE 1 END)
+                    OVER (PARTITION BY player ORDER BY finished_at, id ROWS UNBOUNDED PRECEDING) AS grp
+             FROM results
+         ), streaks AS (
+           SELECT player, grp, count(*) FILTER (WHERE outcome = 'win') AS run FROM runs GROUP BY player, grp
+         ), per AS (
+           SELECT player, max(run)::int AS best, (array_agg(run ORDER BY grp DESC))[1]::int AS current
+             FROM streaks GROUP BY player
+         ), totals AS (
+           SELECT player,
+                  count(*) FILTER (WHERE outcome = 'win')::int AS wins,
+                  count(*) FILTER (WHERE outcome = 'loss')::int AS losses,
+                  count(*) FILTER (WHERE outcome = 'tie')::int AS ties,
+                  count(*)::int AS played
+             FROM results GROUP BY player
+         ), ranked AS (
+           SELECT a.username, t.*, p.best, p.current,
+                  rank() OVER (ORDER BY t.wins DESC)::int AS wins_rank,
+                  rank() OVER (ORDER BY p.best DESC)::int AS best_rank,
+                  count(*) OVER ()::int AS players
+             FROM totals t JOIN per p USING (player) JOIN "accounts" a ON a.id = t.player
+         )
+         SELECT * FROM ranked
+          WHERE (wins > 0 AND wins_rank <= 10) OR (best > 0 AND best_rank <= 10) OR player = $1::uuid`,
+        [accountId],
+      );
+      const players = rows[0]?.players ?? 0;
+      const leaders = (rankKey, valueKey) => rows
+        .filter((row) => row[valueKey] > 0 && row[rankKey] <= 10)
+        .sort((x, y) => x[rankKey] - y[rankKey] || x.username.localeCompare(y.username))
+        .map((row) => ({ rank: row[rankKey], username: row.username, value: row[valueKey], played: row.played }));
+
+      let me = null;
+      if (account) {
+        const mine = rows.find((row) => row.player === accountId);
+        const wins = await pool.query(
+          'SELECT finished_at FROM "battles" WHERE winner = $1 ORDER BY finished_at LIMIT 10000',
+          [accountId],
+        );
+        me = {
+          username: account.username,
+          wins: mine?.wins ?? 0,
+          losses: mine?.losses ?? 0,
+          ties: mine?.ties ?? 0,
+          played: mine?.played ?? 0,
+          currentStreak: mine?.current ?? 0,
+          bestStreak: mine?.best ?? 0,
+          winsRank: mine ? mine.wins_rank : null,
+          bestStreakRank: mine ? mine.best_rank : null,
+          winDates: wins.rows.map((row) => new Date(row.finished_at).toISOString()),
+        };
+      }
+      return { players, mostWins: leaders('wins_rank', 'wins'), bestStreaks: leaders('best_rank', 'best'), me };
+    },
+
     async clearMode(owner, mode) {
       const { rowCount } = await pool.query('DELETE FROM "solves" WHERE owner = $1 AND mode = $2', [owner, mode]);
       return rowCount;
