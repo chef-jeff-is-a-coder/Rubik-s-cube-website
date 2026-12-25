@@ -1,19 +1,56 @@
 // src/battle.mjs: live average-of-5 battles between two signed-in players, over a WebSocket at /battle-live.
 //
 // Matchmaking is random: whoever is waiting is paired with the next player who asks. Both players get the
-// same five scrambles (the first player's browser makes them). Each round's times are shown to both once both
-// have finished it. The lower WCA average of 5 (best and worst dropped, two DNFs make a DNF) wins.
+// same five scrambles, made here on the server so no player's browser chooses them. Each round's times are
+// shown to both once both have finished it. The lower WCA average of 5 (best and worst dropped, two DNFs make
+// a DNF) wins.
 //
-// Client -> server: {type:'queue', scrambles:[5]} | {type:'solving'} | {type:'time', round, ms|null} | {type:'forfeit'}
+// Times are checked against the server's own clock: it notes when each player's 'solving' message arrives,
+// and a reported time far shorter than that elapsed time is replaced by the elapsed time.
+//
+// Client -> server: {type:'queue'} | {type:'solving'} | {type:'time', round, ms|null} | {type:'forfeit'}
 // Server -> client: hello, queued, battle (full state), opponent (their status), round (both times), result, error
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { tokenHash, tokenOf } from './session.mjs';
 
 export const ROUNDS = 5;
 const ROUND_LIMIT_MS = 10 * 60_000;
 const RECONNECT_GRACE_MS = 30_000;
-const SCRAMBLE = /^[RLUDFBrludfbMESxyzw2' ]{1,300}$/;
+// No 3x3 solve under 1.5 s has ever been recorded; anything faster is a misclick or a doctored page.
+export const MIN_SOLVE_MS = 1_500;
+// Allowance for network delay between the 'solving' and 'time' messages.
+export const CLOCK_SLACK_MS = 2_500;
+const SCRAMBLE_MOVES = 20;
+
+const FACES = ['U', 'D', 'L', 'R', 'F', 'B'];
+const AXIS = { U: 0, D: 0, L: 1, R: 1, F: 2, B: 2 };
+const TURNS = ['', "'", '2'];
+
+// A random-move 3x3 scramble: no face turned twice in a row, and no three turns in a row on one axis
+// (U D U), which would only cancel down to fewer moves.
+export function makeScramble(moves = SCRAMBLE_MOVES) {
+  const out = [];
+  while (out.length < moves) {
+    const face = FACES[randomInt(FACES.length)];
+    const last = out.at(-1)?.[0];
+    const before = out.at(-2)?.[0];
+    if (face === last) continue;
+    if (last && before && AXIS[face] === AXIS[last] && AXIS[last] === AXIS[before]) continue;
+    out.push(face + TURNS[randomInt(TURNS.length)]);
+  }
+  return out.join(' ');
+}
+
+// The time to record for a finished solve, given what the page reported and how long the server saw it run.
+// Returns null (a DNF) for an impossible time or a solve whose start the server never saw.
+export function checkedTime(reportedMs, startedAt, now = Date.now()) {
+  if (reportedMs === null) return null;
+  if (startedAt == null) return null;
+  const elapsed = now - startedAt;
+  const ms = reportedMs < elapsed - CLOCK_SLACK_MS ? elapsed : reportedMs;
+  return ms < MIN_SOLVE_MS ? null : ms;
+}
 
 // WCA average of 5: drop the best and worst, mean of the middle three; two or more DNFs (null) make a DNF.
 export function averageOf5(times) {
@@ -28,7 +65,7 @@ export function attachBattles(server, db) {
   const sockets = new WebSocketServer({ server, path: '/battle-live', maxPayload: 8 * 1024 });
   const online = new Map(); // account id -> { socket, username }
   const battleOf = new Map(); // account id -> battle
-  let waiting = null; // { id, username, scrambles }
+  let waiting = null; // { id, username }
 
   const send = (id, message) => {
     const socket = online.get(id)?.socket;
@@ -55,10 +92,10 @@ export function attachBattles(server, db) {
   function startBattle(first, second) {
     const battle = {
       id: randomUUID(),
-      scrambles: first.scrambles,
+      scrambles: Array.from({ length: ROUNDS }, () => makeScramble()),
       round: 0,
       createdAt: new Date(),
-      players: [first, second].map(({ id, username }) => ({ id, username, times: [], status: 'scrambling' })),
+      players: [first, second].map(({ id, username }) => ({ id, username, times: [], status: 'scrambling', solvingAt: null })),
       grace: new Map(),
       roundTimer: null,
     };
@@ -81,6 +118,7 @@ export function attachBattles(server, db) {
     battle.round += 1;
     for (const p of battle.players) {
       p.status = 'scrambling';
+      p.solvingAt = null;
       send(p.id, { type: 'round', round, you: p.times[round], them: other(battle, p.id).times[round], next: battle.round });
     }
     if (battle.round >= ROUNDS) endBattle(battle, null);
@@ -138,16 +176,13 @@ export function attachBattles(server, db) {
 
     if (message?.type === 'queue') {
       if (battle) return send(me.id, stateFor(battle, me.id));
-      const scrambles = message.scrambles;
-      if (!Array.isArray(scrambles) || scrambles.length !== ROUNDS || !scrambles.every((s) => typeof s === 'string' && SCRAMBLE.test(s.trim()))) {
-        return send(me.id, { type: 'error', message: 'Could not read the scrambles. Reload and try again.' });
-      }
       if (waiting && waiting.id !== me.id && online.has(waiting.id)) {
         const first = waiting;
         waiting = null;
         return startBattle(first, { id: me.id, username: me.username });
       }
-      waiting = { id: me.id, username: me.username, scrambles: scrambles.map((s) => s.trim()) };
+      // Asking twice keeps one place in the queue.
+      waiting = { id: me.id, username: me.username };
       return send(me.id, { type: 'queued' });
     }
     if (!battle) return send(me.id, { type: 'error', message: 'You are not in a battle.' });
@@ -156,15 +191,28 @@ export function attachBattles(server, db) {
 
     if (message?.type === 'solving') {
       if (player.times.length > battle.round) return;
+      // The first start counts, so a page can't shorten a solve by sending this again later.
+      player.solvingAt ??= Date.now();
       player.status = 'solving';
       return send(opponent.id, { type: 'opponent', state: 'solving' });
     }
     if (message?.type === 'time') {
       if (message.round !== battle.round || player.times.length > battle.round) return send(me.id, stateFor(battle, me.id));
-      const ms = message.ms === null ? null : Math.round(Number(message.ms));
-      if (ms !== null && !(ms >= 1 && ms <= 3_600_000)) return send(me.id, { type: 'error', message: 'That time could not be saved.' });
+      const reported = message.ms === null ? null : Math.round(Number(message.ms));
+      if (reported !== null && !(reported >= 1 && reported <= 3_600_000)) return send(me.id, { type: 'error', message: 'That time could not be saved.' });
+      const ms = checkedTime(reported, player.solvingAt);
       player.times.push(ms);
       player.status = 'done';
+      if (ms !== reported) {
+        // Tell the page what was actually recorded, so its table matches the server's.
+        send(me.id, stateFor(battle, me.id));
+        send(me.id, {
+          type: 'error',
+          message: ms === null
+            ? 'That solve was too fast to be real or its start never reached the server, so it counts as a DNF.'
+            : `Your time was corrected to ${(ms / 1000).toFixed(3)} s, how long the server saw the solve take.`,
+        });
+      }
       send(opponent.id, { type: 'opponent', state: 'done' });
       if (opponent.times.length > battle.round) finishRound(battle);
       return;

@@ -12,7 +12,7 @@ const OPPONENT_STATE = {
   away: "Disconnected (30 s to come back)"
 };
 
-export function createBattle({ getUsername, openSignIn, makeScramble, onFinished }) {
+export function createBattle({ getUsername, openSignIn, onFinished }) {
   const $ = id => document.getElementById(id);
   const renderCube = createScramblePreview($("battleCube"));
   let visible = false;
@@ -21,13 +21,15 @@ export function createBattle({ getUsername, openSignIn, makeScramble, onFinished
   let phase = "lobby"; // lobby | finding | resuming | battle | result
   let game = null;
   let result = null;
-  let queuedScrambles = null;
   let cubeShownFor = null;
   const solve = { state: "idle", start: 0, frame: 0 };
 
   const status = text => { $("battleStatus").textContent = text || ""; };
+  // Returns whether the message went out.
   const send = message => {
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(message));
+    return true;
   };
 
   function connect() {
@@ -48,9 +50,14 @@ export function createBattle({ getUsername, openSignIn, makeScramble, onFinished
         sessionStorage.removeItem(RESUME_KEY);
         status("Sign in to battle.");
       } else if (event.code === 4000) {
+        // Another tab or device took over this account's battle connection. Forget the battle here too,
+        // or this tab would take it back the next time it shows the Battle page, and the two would keep
+        // kicking each other out.
         phase = "lobby";
         game = null;
-        status("This account opened the Battle page somewhere else.");
+        resetTimer();
+        sessionStorage.removeItem(RESUME_KEY);
+        status("This account opened the Battle page in another tab or device, so it carries on there.");
       } else if (["finding", "resuming", "battle"].includes(phase)) {
         status("Connection lost. Reconnecting…");
         const delay = retry + Math.random() * 1000;
@@ -76,8 +83,11 @@ export function createBattle({ getUsername, openSignIn, makeScramble, onFinished
           sessionStorage.removeItem(RESUME_KEY);
           status("That battle has ended. If you were away for more than 30 seconds, it counted as a forfeit.");
           disconnect();
-        } else if (phase === "finding" && queuedScrambles) {
-          send({ type: "queue", scrambles: queuedScrambles });
+        } else if (phase === "finding") {
+          send({ type: "queue" });
+        } else if (solve.state === "running") {
+          // Back after a dropped connection mid-solve: the server needs to know this solve is still going.
+          send({ type: "solving" });
         }
         break;
       case "queued":
@@ -95,7 +105,6 @@ export function createBattle({ getUsername, openSignIn, makeScramble, onFinished
           opponentState: message.opponentState
         };
         phase = "battle";
-        queuedScrambles = null;
         sessionStorage.setItem(RESUME_KEY, "1");
         status("");
         break;
@@ -199,12 +208,11 @@ export function createBattle({ getUsername, openSignIn, makeScramble, onFinished
     else startSolve();
   });
   $("battleDnfBtn").addEventListener("click", () => stopSolve(true));
-  $("battleSignInBtn").addEventListener("click", openSignIn);
+  $("battleSignInBtn").addEventListener("click", () => openSignIn("battle"));
   $("battleFindBtn").addEventListener("click", find);
   $("battleAgainBtn").addEventListener("click", find);
   $("battleCancelBtn").addEventListener("click", () => {
     phase = "lobby";
-    queuedScrambles = null;
     disconnect();
     status("");
     render();
@@ -213,19 +221,17 @@ export function createBattle({ getUsername, openSignIn, makeScramble, onFinished
     if (confirm(`Forfeit this battle? @${game?.opponent ?? "your opponent"} wins.`)) send({ type: "forfeit" });
   });
 
-  async function find() {
-    if (!getUsername()) return openSignIn();
+  // The server makes the scrambles, so finding a match is one step with nothing to wait for here:
+  // a quick Cancel and Find can't leave an earlier search running.
+  function find() {
+    if (!getUsername()) return openSignIn("battle");
+    if (phase === "finding") return;
     phase = "finding";
     result = null;
-    status("Getting scrambles ready…");
-    render();
-    const scrambles = [];
-    for (let i = 0; i < ROUNDS; i += 1) scrambles.push((await makeScramble()).algorithm);
-    if (phase !== "finding") return;
-    queuedScrambles = scrambles;
     status("Connecting…");
-    if (socket?.readyState === WebSocket.OPEN) send({ type: "queue", scrambles });
-    else connect();
+    render();
+    // An open socket gets the request now; a new one sends it once the server says hello.
+    if (!send({ type: "queue" })) connect();
   }
 
   async function loadHistory() {
@@ -326,10 +332,15 @@ export function createBattle({ getUsername, openSignIn, makeScramble, onFinished
     hide() {
       visible = false;
       resetTimer();
-      if (phase === "battle") send({ type: "forfeit" });
+      // showPage has already asked "Leave the battle? You will forfeit it." before this runs.
+      if (phase === "battle" && send({ type: "forfeit" })) {
+        // Drop the finished battle now, so the arena never shows it again while the result is on its way.
+        phase = "lobby";
+        game = null;
+        sessionStorage.removeItem(RESUME_KEY);
+      }
       if (phase === "finding" || phase === "resuming") {
         phase = "lobby";
-        queuedScrambles = null;
         disconnect();
       }
       if (phase === "result") phase = "lobby";

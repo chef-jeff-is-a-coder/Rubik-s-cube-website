@@ -1308,7 +1308,7 @@
 
     async function loadScrambleGenerator() {
       try {
-        const scrambleModule = await import("https://cdn.cubing.net/js/cubing/scramble");
+        const scrambleModule = await import("https://cdn.cubing.net/v0/js/cubing/scramble");
         return scrambleModule.randomScrambleForEvent;
       } catch (error) {
         console.warn("Could not load official scramble generator:", error);
@@ -1434,13 +1434,16 @@
     const confirmPinInput = byId("confirmPinInput");
     const accountError = byId("accountError");
     let creating = false;
+    let signInPurpose = "solves"; // solves | battle: what the sign-in hint promises
 
     function setDialogMode(create) {
       creating = create;
       byId("accountDialogTitle").textContent = create ? "Create an account" : "Sign in";
       byId("accountDialogHint").textContent = create
         ? "Pick a username (3 to 20 letters, numbers, _ or -) and a 4 to 6 digit PIN. There is no way to reset a forgotten PIN, so pick one you'll remember."
-        : "Enter your username and PIN to load your saved solves.";
+        : signInPurpose === "battle"
+          ? "Enter your username and PIN to battle. Your results and win streaks are saved to your account."
+          : "Enter your username and PIN to load your saved solves.";
       byId("accountSubmit").textContent = create ? "Create account" : "Sign in";
       byId("accountSwitch").textContent = create ? "Already have an account? Sign in" : "New here? Create an account";
       byId("confirmPinRow").hidden = !create;
@@ -1455,8 +1458,10 @@
 
     // The dialog lives at the end of the page so pages that hide the sidebar (Battle) can still open it.
     document.body.append(accountDialog);
-    function openSignIn() {
+    // A click passes an event; the Battle page passes "battle".
+    function openSignIn(purpose) {
       if (state !== "idle" || accountDialog.open) return;
+      signInPurpose = purpose === "battle" ? "battle" : "solves";
       setDialogMode(false);
       accountDialog.showModal();
       usernameInput.focus();
@@ -1951,7 +1956,6 @@
     battleUi = createBattle({
       getUsername: () => account.username,
       openSignIn,
-      makeScramble: generateFullSolveScramble,
       onFinished: () => statsUi?.refresh()
     });
     statsUi = createStats({ getUsername: () => account.username });
