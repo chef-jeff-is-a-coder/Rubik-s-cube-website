@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "entries": [
+    {
+      "name": "database",
+      "version": "0.16.4",
+      "closure_hash": "f5dffb7e058ca99592dcac07fb27fe9195830d8307f17aa99ea6b12a435843df",
+      "source_commit": "ed46a36cce1458e55456ce1168a3342b6a594e36",
+      "fetched_at": "2026-12-25T19:00:05.369Z"
+    }
+  ]
+}

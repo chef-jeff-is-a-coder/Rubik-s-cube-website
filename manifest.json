@@ -1,14 +1,50 @@
 {
   "manifest_version": 1,
   "application": "f91a8db2-c4d1-4ab8-9b99-10df5f2d2c07",
-  "services": [{ "kind": "database" }],
+  "services": [
+    {
+      "kind": "database"
+    },
+    {
+      "kind": "job",
+      "jobs": [
+        {
+          "name": "nightly_cleanup",
+          "script": "cleanup:nightly",
+          "size": "job-2gb",
+          "timeout_seconds": 300
+        }
+      ]
+    },
+    {
+      "kind": "schedule",
+      "jobs": [
+        {
+          "name": "cleanup_daily",
+          "cron": "17 8 * * *",
+          "job": "nightly_cleanup"
+        }
+      ]
+    }
+  ],
   "websockets": {},
   "health": "/health",
-  "smoke_paths": ["/", "/last-layer.js", "/notation-demo.js", "/training.css", "/battle.js"],
+  "smoke_paths": [
+    "/",
+    "/last-layer.js",
+    "/notation-demo.js",
+    "/training.css",
+    "/battle.js"
+  ],
   "region": "usa",
   "egress": [],
-  "audience": { "kind": "public" },
+  "audience": {
+    "kind": "public"
+  },
   "packages": [
-    { "name": "database", "version": "0.16.4" }
+    {
+      "name": "database",
+      "version": "0.16.4"
+    }
   ]
 }

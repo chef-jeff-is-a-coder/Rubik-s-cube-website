@@ -1,0 +1,33 @@
+{
+  "name": "@turnzero/database",
+  "version": "0.16.4",
+  "description": "A provisioned, operated PostgreSQL database an application declares in its manifest and reaches over the PostgreSQL wire protocol.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./testing": {
+      "types": "./lib/testing.d.ts",
+      "default": "./lib/testing.js"
+    }
+  },
+  "files": [
+    "database.md",
+    "integration.md",
+    "lib",
+    "prd.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "homepage": "https://turnzero.ai",
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "turnzero": {
+    "entry": "database"
+  }
+}

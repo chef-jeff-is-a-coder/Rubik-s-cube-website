@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/main.mjs"
+    "start": "node src/main.mjs",
+    "cleanup:nightly": "node jobs/nightly-cleanup.mjs"
   },
   "dependencies": {
     "@turnzero/database": "file:lib/database",
