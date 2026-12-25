@@ -77,11 +77,16 @@ export function createStats({ getUsername }) {
     const tip = $("statsTip");
     tip.hidden = true;
     box.querySelector("svg")?.remove();
-    const leaders = data?.mostWins ?? [];
-    if (!leaders.length) return;
+    const all = data?.mostWins ?? [];
+    $("statsGlobalNote").textContent = "";
+    if (!all.length) return;
 
     const me = data.me?.username;
     const width = Math.max(box.clientWidth, 260);
+    // About one bar per 64px of width, so a phone shows the top 4 or 5 and a wide screen all 10.
+    const fits = Math.min(10, Math.max(3, Math.floor((width - 44) / 64)));
+    const leaders = all.slice(0, fits);
+    if (leaders.length < all.length) $("statsGlobalNote").textContent = `Top ${leaders.length}`;
     const slot = (width - 44) / leaders.length;
     // Names turn sideways when the bars get narrow, so long usernames still fit.
     const tilt = slot < 84;
