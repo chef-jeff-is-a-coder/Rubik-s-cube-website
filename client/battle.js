@@ -12,7 +12,7 @@ const OPPONENT_STATE = {
   away: "Disconnected (30 s to come back)"
 };
 
-export function createBattle({ getUsername, openSignIn, makeScramble }) {
+export function createBattle({ getUsername, openSignIn, makeScramble, onFinished }) {
   const $ = id => document.getElementById(id);
   const renderCube = createScramblePreview($("battleCube"));
   let visible = false;
@@ -120,6 +120,7 @@ export function createBattle({ getUsername, openSignIn, makeScramble }) {
         resetTimer();
         disconnect();
         loadHistory();
+        onFinished?.();
         break;
       case "error":
         status(message.message);

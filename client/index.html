@@ -579,10 +579,76 @@
       border-left-color: #ef4444;
     }
 
-    /* Stats page (shares the Battle page's layout) */
+    /* Battle stats: global wins chart and the player's own numbers */
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .stats-global {
+      justify-items: stretch;
+    }
+
+    .stats-global h2 {
+      margin: 0;
+    }
+
+    .stats-chart {
+      position: relative;
+      width: 100%;
+    }
+
+    .stats-chart svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .stats-grid {
+      stroke: var(--border);
+      stroke-width: 1;
+    }
+
+    .stats-axis {
+      fill: var(--muted);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stats-name {
+      fill: var(--text);
+      font-size: 12px;
+    }
+
+    .stats-name.me {
+      font-weight: 700;
+    }
+
+    .stats-bar {
+      fill: var(--accent);
+    }
+
+    .stats-tip {
+      position: absolute;
+      transform: translate(-50%, calc(-100% - 10px));
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.85rem;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    }
+
     .stats-cards {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
     }
 
@@ -612,101 +678,6 @@
     .stats-note {
       color: var(--muted);
       font-size: 0.85rem;
-      font-weight: 400;
-    }
-
-    .stats-graph {
-      justify-items: stretch;
-    }
-
-    .stats-graph summary {
-      cursor: pointer;
-      font-weight: 700;
-      font-size: 1.1rem;
-    }
-
-    .stats-graph[open] summary {
-      margin-bottom: 4px;
-    }
-
-    .stats-graph > .battle-btn {
-      justify-self: start;
-    }
-
-    .stats-chart {
-      position: relative;
-      width: 100%;
-    }
-
-    .stats-chart svg {
-      display: block;
-      max-width: 100%;
-      height: auto;
-      touch-action: pan-y;
-    }
-
-    .stats-grid {
-      stroke: var(--border);
-      stroke-width: 1;
-    }
-
-    .stats-axis {
-      fill: var(--muted);
-      font-size: 11px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .stats-line {
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 2;
-      stroke-linejoin: round;
-    }
-
-    .stats-dot {
-      fill: var(--accent);
-      stroke: var(--card-bg);
-      stroke-width: 2;
-    }
-
-    .stats-cross {
-      stroke: var(--muted);
-      stroke-width: 1;
-      stroke-dasharray: 3 3;
-    }
-
-    .stats-tip {
-      position: absolute;
-      transform: translate(-50%, calc(-100% - 12px));
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--panel);
-      color: var(--text);
-      font-size: 0.85rem;
-      white-space: nowrap;
-      pointer-events: none;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
-    }
-
-    .stats-boards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 16px;
-    }
-
-    .stats-board {
-      justify-items: stretch;
-      align-content: start;
-    }
-
-    .stats-board h2 {
-      margin: 0;
-    }
-
-    .stats-me td {
-      color: var(--accent);
-      font-weight: 700;
     }
 
     .username-dialog button:disabled {
@@ -959,7 +930,6 @@
           <a href="#solves" id="solveNav" aria-current="page">Timer</a>
           <a href="#training" id="trainingNav">Training</a>
           <a href="#battle" id="battleNav">Battle</a>
-          <a href="#stats" id="statsNav">Stats</a>
           <a href="#how-to-use" id="guideNav">How to use</a>
         </nav>
         <label class="theme-switch" hidden>
@@ -1111,6 +1081,37 @@
         <h1 id="battleTitle" tabindex="-1">Battle</h1>
         <p class="battle-lead">Race a random cuber who is also looking for a battle. You both get the same five scrambles, and the better average of 5 wins (best and worst solves dropped, as in WCA).</p>
 
+        <section class="battle-panel stats-global" id="statsGlobal" aria-labelledby="statsGlobalTitle" hidden>
+          <h2 id="statsGlobalTitle">Global wins</h2>
+          <div class="stats-chart" id="statsChart">
+            <div class="stats-tip" id="statsTip" hidden></div>
+          </div>
+          <table class="visually-hidden" id="statsChartTable">
+            <caption>Top players by total battle wins</caption>
+            <thead><tr><th>Rank</th><th>Player</th><th>Wins</th></tr></thead>
+            <tbody id="statsChartBody"></tbody>
+          </table>
+          <p class="battle-empty" id="statsGlobalEmpty" hidden>No one has won a battle yet. Be the first!</p>
+        </section>
+
+        <section class="stats-cards" id="statsMine" aria-label="Your stats" hidden>
+          <div class="stats-card">
+            <span class="stats-label">Current win streak</span>
+            <strong class="stats-value" id="statsCurrent">0</strong>
+            <span class="stats-note" id="statsCurrentNote"></span>
+          </div>
+          <div class="stats-card">
+            <span class="stats-label">Best win streak</span>
+            <strong class="stats-value" id="statsBest">0</strong>
+            <span class="stats-note" id="statsBestNote"></span>
+          </div>
+          <div class="stats-card">
+            <span class="stats-label">Total wins</span>
+            <strong class="stats-value" id="statsWins">0</strong>
+            <span class="stats-note" id="statsWinsNote"></span>
+          </div>
+        </section>
+
         <section class="battle-panel" id="battleSignedOut" hidden>
           <p>Sign in or create an account to battle other cubers.</p>
           <button type="button" class="battle-btn" id="battleSignInBtn">Sign in</button>
@@ -1170,73 +1171,6 @@
           <p class="battle-empty" id="battleHistoryEmpty">No battles yet.</p>
           <ol class="battle-history-list" id="battleHistoryList"></ol>
         </section>
-      </article>
-
-      <article class="battle-content stats-content" id="statsContent" aria-labelledby="statsTitle" hidden>
-        <h1 id="statsTitle" tabindex="-1">Stats</h1>
-        <p class="battle-lead">Your battle streaks and where you rank against every cuber on the site. A loss or a tie ends a win streak.</p>
-
-        <section class="battle-panel" id="statsSignedOut" hidden>
-          <p>Sign in to see your own streaks and wins. The rankings below are open to everyone.</p>
-          <button type="button" class="battle-btn" id="statsSignInBtn">Sign in</button>
-        </section>
-
-        <section class="stats-cards" id="statsMine" aria-label="Your stats" hidden>
-          <div class="stats-card">
-            <span class="stats-label">Current win streak</span>
-            <strong class="stats-value" id="statsCurrent">0</strong>
-            <span class="stats-note" id="statsCurrentNote"></span>
-          </div>
-          <div class="stats-card">
-            <span class="stats-label">Best win streak</span>
-            <strong class="stats-value" id="statsBest">0</strong>
-            <span class="stats-note" id="statsBestNote"></span>
-          </div>
-          <div class="stats-card">
-            <span class="stats-label">Total wins</span>
-            <strong class="stats-value" id="statsWins">0</strong>
-            <span class="stats-note" id="statsWinsNote"></span>
-          </div>
-          <div class="stats-card">
-            <span class="stats-label">Record</span>
-            <strong class="stats-value" id="statsRecord">0–0–0</strong>
-            <span class="stats-note" id="statsRecordNote"></span>
-          </div>
-        </section>
-
-        <details class="battle-panel stats-graph" id="statsGraph" hidden>
-          <summary>Wins over time <span class="stats-note" id="statsGraphTotal"></span></summary>
-          <div class="stats-chart" id="statsChart">
-            <div class="stats-tip" id="statsTip" role="status" hidden></div>
-          </div>
-          <p class="battle-empty" id="statsGraphEmpty" hidden>Win a battle and it will show up here.</p>
-          <button type="button" class="battle-btn secondary" id="statsTableBtn">Show as table</button>
-          <table class="battle-table" id="statsGraphTable" hidden>
-            <thead><tr><th>Day</th><th>Wins that day</th><th>Total wins</th></tr></thead>
-            <tbody id="statsGraphTableBody"></tbody>
-          </table>
-        </details>
-
-        <p class="battle-status" id="statsStatus" role="status"></p>
-
-        <div class="stats-boards" id="statsLeaders" hidden>
-          <section class="battle-panel stats-board" aria-labelledby="statsWinsTitle">
-            <h2 id="statsWinsTitle">Most wins</h2>
-            <table class="battle-table">
-              <thead><tr><th>Rank</th><th>Player</th><th>Wins</th></tr></thead>
-              <tbody id="statsWinsBody"></tbody>
-            </table>
-            <p class="battle-empty" id="statsWinsEmpty" hidden>No one has won a battle yet.</p>
-          </section>
-          <section class="battle-panel stats-board" aria-labelledby="statsStreaksTitle">
-            <h2 id="statsStreaksTitle">Best win streaks</h2>
-            <table class="battle-table">
-              <thead><tr><th>Rank</th><th>Player</th><th>Streak</th></tr></thead>
-              <tbody id="statsStreaksBody"></tbody>
-            </table>
-            <p class="battle-empty" id="statsStreaksEmpty" hidden>No win streaks yet.</p>
-          </section>
-        </div>
       </article>
     </main>
 
@@ -1353,7 +1287,6 @@
     let battleUi = null;
     let statsUi = null;
     const pageLinks = {
-      stats: byId("statsNav"),
       solves: byId("solveNav"),
       training: byId("trainingNav"),
       battle: byId("battleNav"),
@@ -1865,11 +1798,12 @@
     }
 
     function showPage() {
+      // Battle stats now live on the Battle page, so an old #stats link lands there.
+      if (location.hash === "#stats") history.replaceState(null, "", "#battle");
       const route = location.hash;
       const guide = route === "#how-to-use";
       const battle = route === "#battle";
-      const stats = route === "#stats";
-      const away = guide || battle || stats;
+      const away = guide || battle;
       const nextMode = away ? mode : route === "#training" ? lastTrainingMode
         : route === "#oll" || route === "#pll" ? route.slice(1) : "solves";
       const modeChanged = mode !== nextMode;
@@ -1885,10 +1819,9 @@
         }
       }
 
-      const statsContent = byId("statsContent");
-      const fromGuide = !guideContent.hidden || !battleContent.hidden || !statsContent.hidden;
+      const fromGuide = !guideContent.hidden || !battleContent.hidden;
       const training = nextMode !== "solves";
-      const activePage = guide ? "guide" : battle ? "battle" : stats ? "stats" : training ? "training" : "solves";
+      const activePage = guide ? "guide" : battle ? "battle" : training ? "training" : "solves";
       for (const [page, link] of Object.entries(pageLinks)) {
         if (page === activePage || (!away && page === nextMode)) {
           link.setAttribute("aria-current", "page");
@@ -1898,24 +1831,17 @@
       }
       guideContent.hidden = !guide;
       battleContent.hidden = !battle;
-      statsContent.hidden = !stats;
       document.body.classList.toggle("guide", guide);
-      // The Stats page uses the Battle page's full-width layout.
-      document.body.classList.toggle("battle", battle || stats);
+      document.body.classList.toggle("battle", battle);
       document.body.classList.toggle("training", !away && training);
       if (away || fromGuide || modeChanged) window.scrollTo(0, 0);
       if (battle) {
-        statsUi?.hide();
         battleUi?.show();
+        statsUi?.show();
         byId("battleTitle").focus({ preventScroll: true });
         return;
       }
       battleUi?.hide();
-      if (stats) {
-        statsUi?.show();
-        byId("statsTitle").focus({ preventScroll: true });
-        return;
-      }
       statsUi?.hide();
       if (guide) {
         byId("guideTitle").focus({ preventScroll: true });
@@ -1956,7 +1882,7 @@
 
     document.addEventListener("keydown", event => {
       if (event.code !== "Space" || !guideContent.hidden || !byId("battleContent").hidden
-        || !byId("statsContent").hidden || isInteractive(event.target)) return;
+        || isInteractive(event.target)) return;
       event.preventDefault();
       if (event.repeat) return;
 
@@ -2025,9 +1951,10 @@
     battleUi = createBattle({
       getUsername: () => account.username,
       openSignIn,
-      makeScramble: generateFullSolveScramble
+      makeScramble: generateFullSolveScramble,
+      onFinished: () => statsUi?.refresh()
     });
-    statsUi = createStats({ getUsername: () => account.username, openSignIn });
+    statsUi = createStats({ getUsername: () => account.username });
     showPage();
     startAccount();
   </script>

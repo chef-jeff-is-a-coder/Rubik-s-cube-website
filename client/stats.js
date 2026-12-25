@@ -1,39 +1,25 @@
-// client/stats.js: the Stats page. Win streaks, global battle rankings and a wins-over-time graph.
+// client/stats.js: battle stats at the top of the Battle page, shown once a player is signed in.
+// A bar chart of the top players' total wins, then the player's own win streaks and wins.
 const SVG = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const dayKey = date => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-const shortDate = date => date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const longDate = date => date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
-export function createStats({ getUsername, openSignIn }) {
+export function createStats({ getUsername }) {
   let visible = false;
   let data = null;
   let loading = null;
-  let points = [];
 
-  $("statsSignInBtn").addEventListener("click", openSignIn);
-  $("statsTableBtn").addEventListener("click", () => {
-    const table = $("statsGraphTable");
-    table.hidden = !table.hidden;
-    $("statsTableBtn").textContent = table.hidden ? "Show as table" : "Hide table";
-  });
-  $("statsGraph").addEventListener("toggle", () => { if ($("statsGraph").open) drawGraph(); });
-  new ResizeObserver(() => { if (visible && $("statsGraph").open) drawGraph(); }).observe($("statsChart"));
+  new ResizeObserver(() => { if (visible && data) drawChart(); }).observe($("statsChart"));
 
   async function load() {
-    if (loading) return loading;
-    $("statsStatus").textContent = data ? "" : "Loading stats…";
+    if (!getUsername() || loading) return loading;
     loading = (async () => {
       try {
         const response = await fetch("/api/stats", { cache: "no-store" });
         if (!response.ok) throw new Error(`stats failed: ${response.status}`);
         data = await response.json();
-        $("statsStatus").textContent = "";
       } catch (error) {
         console.warn(error);
-        $("statsStatus").textContent = "Could not load stats. Check your connection and reopen this page.";
       } finally {
         loading = null;
       }
@@ -42,75 +28,34 @@ export function createStats({ getUsername, openSignIn }) {
     return loading;
   }
 
-  // Cumulative wins at the end of each day that had a win, in the viewer's own time zone.
-  function winPoints(winDates) {
-    const byDay = new Map();
-    for (const iso of winDates) {
-      const day = startOfDay(new Date(iso));
-      const key = dayKey(day);
-      const entry = byDay.get(key) ?? { day, count: 0 };
-      entry.count += 1;
-      byDay.set(key, entry);
-    }
-    let total = 0;
-    return [...byDay.values()].sort((a, b) => a.day - b.day).map(({ day, count }) => {
-      total += count;
-      return { day, count, total };
-    });
-  }
-
-  function leaderRows(list, bodyId, emptyId, format) {
-    const me = data.me?.username;
-    $(bodyId).replaceChildren(...list.map(row => {
-      const tr = document.createElement("tr");
-      if (row.username === me) tr.className = "stats-me";
-      for (const text of [`#${row.rank}`, `@${row.username}`, format(row)]) {
-        const td = document.createElement("td");
-        td.textContent = text;
-        tr.append(td);
-      }
-      return tr;
-    }));
-    $(emptyId).hidden = list.length > 0;
-  }
-
   function render() {
-    const username = getUsername();
-    $("statsSignedOut").hidden = Boolean(username);
-    $("statsMine").hidden = !username || !data?.me;
-    $("statsGraph").hidden = !username || !data?.me;
-    $("statsLeaders").hidden = !data;
-    if (!data) return;
+    const show = Boolean(getUsername() && data?.me);
+    $("statsGlobal").hidden = !show;
+    $("statsMine").hidden = !show;
+    if (!show) return;
 
     const me = data.me;
-    if (username && me) {
-      $("statsCurrent").textContent = me.currentStreak;
-      $("statsCurrentNote").textContent = me.currentStreak ? plural(me.currentStreak, "win") + " in a row" : me.played ? "Win your next battle to start one" : "No battles yet";
-      $("statsBest").textContent = me.bestStreak;
-      $("statsBestNote").textContent = me.bestStreakRank && me.bestStreak ? `#${me.bestStreakRank} of ${data.players} players` : "Your longest run of wins";
-      $("statsWins").textContent = me.wins;
-      $("statsWinsNote").textContent = me.winsRank && me.wins ? `#${me.winsRank} of ${data.players} players` : "Win a battle to get ranked";
-      $("statsRecord").textContent = `${me.wins}–${me.losses}–${me.ties}`;
-      $("statsRecordNote").textContent = me.played ? `${Math.round((me.wins / me.played) * 100)}% of ${plural(me.played, "battle")} won` : "Won–lost–tied";
-      points = winPoints(me.winDates);
-      $("statsGraphTotal").textContent = plural(me.wins, "win");
-      if ($("statsGraph").open) drawGraph();
-      renderTable();
-    }
-    leaderRows(data.mostWins, "statsWinsBody", "statsWinsEmpty", row => `${row.value} (${plural(row.played, "battle")})`);
-    leaderRows(data.bestStreaks, "statsStreaksBody", "statsStreaksEmpty", row => plural(row.value, "win"));
-  }
+    const players = data.players;
+    $("statsCurrent").textContent = me.currentStreak;
+    $("statsCurrentNote").textContent = me.currentStreak
+      ? `${plural(me.currentStreak, "win")} in a row`
+      : me.played ? "Win your next battle to start one" : "No battles yet";
+    $("statsBest").textContent = me.bestStreak;
+    $("statsBestNote").textContent = me.bestStreak ? `#${me.bestStreakRank} of ${plural(players, "player")}` : "Your longest run of wins";
+    $("statsWins").textContent = me.wins;
+    $("statsWinsNote").textContent = me.wins ? `#${me.winsRank} of ${plural(players, "player")}` : "Win a battle to get ranked";
 
-  function renderTable() {
-    $("statsGraphTableBody").replaceChildren(...points.slice().reverse().map(p => {
+    $("statsGlobalEmpty").hidden = data.mostWins.length > 0;
+    $("statsChartBody").replaceChildren(...data.mostWins.map(row => {
       const tr = document.createElement("tr");
-      for (const text of [longDate(p.day), String(p.count), String(p.total)]) {
+      for (const text of [`#${row.rank}`, `@${row.username}`, String(row.value)]) {
         const td = document.createElement("td");
         td.textContent = text;
         tr.append(td);
       }
       return tr;
     }));
+    drawChart();
   }
 
   function el(name, attrs, parent) {
@@ -120,85 +65,81 @@ export function createStats({ getUsername, openSignIn }) {
     return node;
   }
 
-  // A line of total wins over time: one point per day with a win, held flat until today.
-  function drawGraph() {
+  // A bar's outline: square at the baseline, 4px rounded corners at the top.
+  function barPath(x, y, w, h) {
+    const r = Math.min(4, w / 2, h);
+    return `M ${x} ${y + h} V ${y + r} Q ${x} ${y} ${x + r} ${y} H ${x + w - r} Q ${x + w} ${y} ${x + w} ${y + r} V ${y + h} Z`;
+  }
+
+  // Top players (x) by total battle wins (y).
+  function drawChart() {
     const box = $("statsChart");
     const tip = $("statsTip");
     tip.hidden = true;
     box.querySelector("svg")?.remove();
-    $("statsGraphEmpty").hidden = points.length > 0;
-    if (!points.length) return;
+    const leaders = data?.mostWins ?? [];
+    if (!leaders.length) return;
 
+    const me = data.me?.username;
     const width = Math.max(box.clientWidth, 260);
-    const height = 220;
-    const pad = { top: 14, right: 16, bottom: 28, left: 36 };
+    const slot = (width - 44) / leaders.length;
+    // Names turn sideways when the bars get narrow, so long usernames still fit.
+    const tilt = slot < 84;
+    // A sideways name runs down and to the left of its bar, so the first one needs room on the left.
+    const longest = Math.max(...leaders.map(row => row.username.length + 1 + (row.username === me ? 6 : 0)));
+    const textW = longest * 8;
+    const left = tilt ? Math.max(36, Math.ceil(textW * Math.cos(40 * Math.PI / 180) - slot / 2 + 8)) : 36;
+    const pad = { top: 12, right: 8, bottom: tilt ? Math.ceil(textW * Math.sin(40 * Math.PI / 180)) + 24 : 30, left };
+    const height = 200 + pad.bottom;
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
-    const today = startOfDay(new Date());
-    const first = points[0].day.getTime();
-    const last = Math.max(today.getTime(), points.at(-1).day.getTime());
-    const span = Math.max(last - first, 86_400_000);
-    const maxY = points.at(-1).total;
-    const step = Math.max(1, Math.ceil(maxY / 4));
+    const maxY = Math.max(...leaders.map(row => row.value));
+    // Gridlines at round counts (1, 2, 5, 10, 20, 50…), about four of them.
+    const rough = Math.max(1, maxY / 4);
+    const power = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 5, 10].map(m => m * power).find(s => s >= rough);
     const top = Math.ceil(maxY / step) * step;
-    const x = t => pad.left + ((t - first) / span) * plotW;
     const y = v => pad.top + plotH - (v / top) * plotH;
+    const band = plotW / leaders.length;
+    const barW = Math.min(56, band * 0.62);
 
     const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "img",
-      "aria-label": `Total wins over time: ${plural(maxY, "win")} since ${longDate(points[0].day)}.` });
+      "aria-labelledby": "statsGlobalTitle", "aria-describedby": "statsChartTable" });
     for (let v = 0; v <= top; v += step) {
       el("line", { x1: pad.left, x2: width - pad.right, y1: y(v), y2: y(v), class: "stats-grid" }, svg);
       el("text", { x: pad.left - 8, y: y(v) + 4, "text-anchor": "end", class: "stats-axis" }, svg).textContent = v;
     }
-    const ends = [first, last];
-    if (span > 4 * 86_400_000) ends.splice(1, 0, first + span / 2);
-    ends.forEach((t, i) => {
-      const anchor = i === 0 ? "start" : i === ends.length - 1 ? "end" : "middle";
-      el("text", { x: x(t), y: height - 8, "text-anchor": anchor, class: "stats-axis" }, svg).textContent = shortDate(new Date(t));
-    });
 
-    // Steps: the total stays flat between win days, then rises.
-    let d = `M ${x(first)} ${y(0)}`;
-    let prev = 0;
-    for (const p of points) {
-      d += ` L ${x(p.day.getTime())} ${y(prev)} L ${x(p.day.getTime())} ${y(p.total)}`;
-      prev = p.total;
-    }
-    d += ` L ${x(last)} ${y(prev)}`;
-    el("path", { d, class: "stats-line" }, svg);
-    for (const p of points) el("circle", { cx: x(p.day.getTime()), cy: y(p.total), r: 4, class: "stats-dot" }, svg);
-
-    const cross = el("line", { y1: pad.top, y2: pad.top + plotH, class: "stats-cross", visibility: "hidden" }, svg);
-    const focus = el("circle", { r: 6, class: "stats-dot focus", visibility: "hidden" }, svg);
-    const hit = el("rect", { x: pad.left, y: 0, width: plotW, height, fill: "transparent" }, svg);
-    const hide = () => {
-      tip.hidden = true;
-      cross.setAttribute("visibility", "hidden");
-      focus.setAttribute("visibility", "hidden");
-    };
-    hit.addEventListener("pointermove", event => {
-      const rect = svg.getBoundingClientRect();
-      const px = ((event.clientX - rect.left) / rect.width) * width;
-      let near = points[0];
-      for (const p of points) if (Math.abs(x(p.day.getTime()) - px) < Math.abs(x(near.day.getTime()) - px)) near = p;
-      const cx = x(near.day.getTime());
-      const cy = y(near.total);
-      cross.setAttribute("x1", cx);
-      cross.setAttribute("x2", cx);
-      cross.setAttribute("visibility", "visible");
-      focus.setAttribute("cx", cx);
-      focus.setAttribute("cy", cy);
-      focus.setAttribute("visibility", "visible");
-      tip.replaceChildren();
-      const head = document.createElement("strong");
-      head.textContent = longDate(near.day);
-      tip.append(head, document.createElement("br"), `${plural(near.count, "win")} that day · ${near.total} total`);
-      tip.hidden = false;
-      const left = (cx / width) * rect.width;
-      tip.style.left = `${Math.min(Math.max(left, 90), rect.width - 90)}px`;
-      tip.style.top = `${(cy / height) * rect.height}px`;
+    leaders.forEach((row, i) => {
+      const cx = pad.left + band * (i + 0.5);
+      const barTop = y(row.value);
+      const group = el("g", {}, svg);
+      el("path", { d: barPath(cx - barW / 2, barTop, barW, y(0) - barTop), class: "stats-bar" }, group);
+      // A name too long for its column is shortened, but "(you)" always stays; hovering shows it in full.
+      const suffix = row.username === me ? " (you)" : "";
+      const room = Math.floor(band / 7.2) - suffix.length;
+      const handle = `@${row.username}`;
+      const label = (tilt || handle.length <= room ? handle : `${handle.slice(0, Math.max(4, room - 1))}…`) + suffix;
+      const name = el("text", tilt
+        ? { x: cx, y: y(0) + 14, "text-anchor": "end", transform: `rotate(-40 ${cx} ${y(0) + 14})` }
+        : { x: cx, y: y(0) + 18, "text-anchor": "middle" }, group);
+      name.setAttribute("class", `stats-name${row.username === me ? " me" : ""}`);
+      name.textContent = label;
+      // The hover target covers the whole column, wider and taller than the bar itself.
+      const hit = el("rect", { x: cx - band / 2, y: pad.top, width: band, height: plotH, fill: "transparent" }, group);
+      const showTip = () => {
+        tip.replaceChildren();
+        const head = document.createElement("strong");
+        head.textContent = `#${row.rank} @${row.username}`;
+        tip.append(head, document.createElement("br"), `${plural(row.value, "win")} · ${plural(row.played, "battle")}`);
+        tip.hidden = false;
+        const rect = svg.getBoundingClientRect();
+        tip.style.left = `${Math.min(Math.max((cx / width) * rect.width, 80), rect.width - 80)}px`;
+        tip.style.top = `${(barTop / height) * rect.height}px`;
+      };
+      hit.addEventListener("pointerenter", showTip);
+      hit.addEventListener("pointerleave", () => { tip.hidden = true; });
     });
-    hit.addEventListener("pointerleave", hide);
     box.prepend(svg);
   }
 
@@ -211,6 +152,10 @@ export function createStats({ getUsername, openSignIn }) {
     hide() {
       visible = false;
       $("statsTip").hidden = true;
+    },
+    // After a battle ends, so the new win or loss shows at once.
+    refresh() {
+      if (visible) load();
     },
     accountChanged() {
       data = null;

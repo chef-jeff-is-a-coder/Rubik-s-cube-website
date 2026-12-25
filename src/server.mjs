@@ -5,7 +5,7 @@
 //   POST   /api/signout                                         204
 //   GET    /api/me                      { username }            401 when signed out
 //   GET    /api/battles                 your record and 20 most recent battles
-//   GET    /api/stats                   battle rankings (public); `me` holds your streaks and win dates when signed in
+//   GET    /api/stats                   top 10 by battle wins (public); `me` holds your streaks, wins and ranks when signed in
 //   GET    /api/solves?mode=solves      [solve, ...] oldest first
 //   POST   /api/solves                  { mode, solves: [...] } adds up to 1000, skipping ids already saved
 //   DELETE /api/solves/<id>             one solve

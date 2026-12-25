@@ -229,7 +229,7 @@ export function createDataLayer(pool) {
              FROM totals t JOIN per p USING (player) JOIN "accounts" a ON a.id = t.player
          )
          SELECT * FROM ranked
-          WHERE (wins > 0 AND wins_rank <= 10) OR (best > 0 AND best_rank <= 10) OR player = $1::uuid`,
+          WHERE (wins > 0 AND wins_rank <= 10) OR player = $1::uuid`,
         [accountId],
       );
       const players = rows[0]?.players ?? 0;
@@ -241,10 +241,6 @@ export function createDataLayer(pool) {
       let me = null;
       if (account) {
         const mine = rows.find((row) => row.player === accountId);
-        const wins = await pool.query(
-          'SELECT finished_at FROM "battles" WHERE winner = $1 ORDER BY finished_at LIMIT 10000',
-          [accountId],
-        );
         me = {
           username: account.username,
           wins: mine?.wins ?? 0,
@@ -255,10 +251,9 @@ export function createDataLayer(pool) {
           bestStreak: mine?.best ?? 0,
           winsRank: mine ? mine.wins_rank : null,
           bestStreakRank: mine ? mine.best_rank : null,
-          winDates: wins.rows.map((row) => new Date(row.finished_at).toISOString()),
         };
       }
-      return { players, mostWins: leaders('wins_rank', 'wins'), bestStreaks: leaders('best_rank', 'best'), me };
+      return { players, mostWins: leaders('wins_rank', 'wins'), me };
     },
 
     async clearMode(owner, mode) {
